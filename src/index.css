@@ -57,6 +57,7 @@ select, input:not([type='checkbox']):not([type='radio']):not([type='color']):not
 .topbar button { background: transparent; color: var(--panel); border-color: #4a4f53; }
 .topbar button:hover { border-color: var(--panel); }
 .topbar button.danger { color: #f0a597; }
+.topbar button.is-copied { color: #8fe0a6; border-color: #8fe0a6; }
 .topbar select { background: #33373b; color: var(--panel); border-color: #4a4f53; }
 .printer-picker { display: flex; align-items: center; gap: 0.5rem; margin-left: auto; }
 .banner { margin: 0; padding: 0.5rem 1rem; background: #f3e4c4; color: #5c3d06; }
@@ -500,3 +501,4 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .swatch-painted { position: relative; }
 .swatch-count { position: absolute; right: -0.45rem; bottom: -0.35rem; min-width: 0.8rem; padding: 0 0.15rem; border-radius: 999px; background: var(--panel); box-shadow: 0 0 0 1px rgb(36 39 42 / 0.3); font-size: 0.6rem; line-height: 0.8rem; text-align: center; color: var(--ink); }
 .swatch-painted:has(.swatch-count) { margin-right: 0.9rem; }
+

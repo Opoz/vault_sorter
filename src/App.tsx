@@ -375,7 +375,7 @@ function TopBar({ editor }: { editor: Editor }) {
         </select>
         <button type="button" onClick={editor.create}>New layout</button>
         <button type="button" onClick={() => editor.duplicate(layout.id)}>Duplicate</button>
-        <button type="button" onClick={() => share(editor)}>Share</button>
+        <ShareButton editor={editor} />
         <button
           type="button"
           className="danger"
@@ -396,15 +396,33 @@ function TopBar({ editor }: { editor: Editor }) {
   )
 }
 
-/** Copy a link to the current layout; if the browser won't allow copying, show the link to copy by hand. */
-async function share(editor: Editor) {
-  const link = editor.shareLink()
-  try {
-    await navigator.clipboard.writeText(link)
-    editor.setNotice(`Link to "${editor.layout.name}" copied. Anyone with it can open their own copy of this layout.`)
-  } catch {
-    window.prompt('Copy this link to share the layout:', link)
+/**
+ * Copies a link to the current layout; if the browser won't allow copying, shows the link to copy by hand. The
+ * button itself says the link was copied: the notice in the side panel can be out of sight (scrolled away, or
+ * below the drawing on a phone).
+ */
+function ShareButton({ editor }: { editor: Editor }) {
+  const [copied, setCopied] = useState(false)
+  useEffect(() => {
+    if (!copied) return
+    const t = setTimeout(() => setCopied(false), 2500)
+    return () => clearTimeout(t)
+  }, [copied])
+  async function share() {
+    const link = editor.shareLink()
+    try {
+      await navigator.clipboard.writeText(link)
+      setCopied(true)
+      editor.setNotice(`Link to "${editor.layout.name}" copied. Anyone with it can open their own copy of this layout.`)
+    } catch {
+      window.prompt('Copy this link to share the layout:', link)
+    }
   }
+  return (
+    <button type="button" className={copied ? 'is-copied' : undefined} onClick={share} aria-live="polite">
+      {copied ? 'Link copied ✓' : 'Share'}
+    </button>
+  )
 }
 
 function Canvas({ canvasRef, active, hint, onClickEmpty, children }: {
