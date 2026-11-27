@@ -47,6 +47,11 @@ export interface PackedPlate {
 export interface PackOptions {
   readonly catalog: Catalog
   readonly printer: PrinterBed
+  /**
+   * Where the wipe tower stands when colours mix: kept clear like a reserved area, except on a plate holding one
+   * part that can't keep clear of it. That plate prints in one filament, so it gets no wipe tower.
+   */
+  readonly wipeTowerZone?: readonly Point[]
   readonly allowColourMixing: boolean
   readonly spacingMm?: number
   /**
@@ -113,7 +118,7 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
     // `left`/`right`: how far across. Small parts all aim for the middle of that front edge, so they gather
     // side by side in front of the large parts rather than queueing one behind another.
     // A sheet with less than the chosen margin is `solo`: it holds the one part that needed it.
-    const sheets: { packer: MaxRects; items: PlacedItem[]; margin: number; solo: boolean; front: number; left: number; right: number }[] = []
+    const sheets: { packer: MaxRects; items: PlacedItem[]; margin: number; solo: boolean; tower: boolean; front: number; left: number; right: number }[] = []
     const diagonal: { line: PartLine; part: PartMeasure; rect: { angleDeg: number; w: number; h: number } }[] = []
     const shapes = group.parts
       .map(({ line, part }) => ({ line, part, rect: minAreaRect(part.outline) }))
@@ -171,24 +176,34 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
       }
       if (!placed) {
         // A new plate keeps the chosen margin, or the most this part allows (and then it holds only this part).
-        const m = margins.find((mm) => orientations.some((o) => o.w <= inner(mm).w && o.h <= inner(mm).d)) ?? tightMargin
-        const sheet = { packer: new MaxRects(inner(m).w + spacing, inner(m).d + spacing), items: [] as PlacedItem[], margin: m, solo: m < margin, front: 0, left: Infinity, right: -Infinity }
-        // Reserved areas are blocked out so parts keep the edge margin from them (like the plate edge, not the
-        // spacing between parts). Packed rectangles carry the spacing on their right and front side, so the
-        // blocked rectangle starts that much later and is that much shorter.
-        for (const zone of options.printer.excluded ?? []) {
-          const xs = zone.map(([x]) => x)
-          const ys = zone.map(([, y]) => y)
-          const zx0 = Math.min(...xs) - m, zx1 = Math.max(...xs) - m
-          // Packer y runs from the back: flip the zone's y range.
-          const zy0 = inner(m).d - (Math.max(...ys) - m), zy1 = inner(m).d - (Math.min(...ys) - m)
-          const x = zx0 - m + spacing, y = zy0 - m + spacing
-          sheet.packer.place({ x, y, w: Math.max(0.01, zx1 + m - x), h: Math.max(0.01, zy1 + m - y) })
+        // The bed size alone can allow a margin that the printer's reserved areas don't (the L7 Box 4F on the H2S
+        // fits turned only 3 mm in front of the reserved strip at the back), so each margin is tried in turn.
+        const newSheet = (m: number, tower: boolean) => {
+          const sheet = { packer: new MaxRects(inner(m).w + spacing, inner(m).d + spacing), items: [] as PlacedItem[], margin: m, solo: m < margin || !tower, tower, front: 0, left: Infinity, right: -Infinity }
+          // Reserved areas are blocked out so parts keep the edge margin from them (like the plate edge, not the
+          // spacing between parts). Packed rectangles carry the spacing on their right and front side, so the
+          // blocked rectangle starts that much later and is that much shorter.
+          for (const zone of keptClear(options, tower)) {
+            const xs = zone.map(([x]) => x)
+            const ys = zone.map(([, y]) => y)
+            const zx0 = Math.min(...xs) - m, zx1 = Math.max(...xs) - m
+            // Packer y runs from the back: flip the zone's y range.
+            const zy0 = inner(m).d - (Math.max(...ys) - m), zy1 = inner(m).d - (Math.min(...ys) - m)
+            const x = zx0 - m + spacing, y = zy0 - m + spacing
+            sheet.packer.place({ x, y, w: Math.max(0.01, zx1 + m - x), h: Math.max(0.01, zy1 + m - y) })
+          }
+          const best = findOn(sheet, 'front') ?? findOn(sheet, 'clear') ?? findOn(sheet, 'any')
+          return best && { sheet, best }
         }
-        sheets.push(sheet)
-        const best = findOn(sheet, 'front') ?? findOn(sheet, 'clear') ?? findOn(sheet, 'any')
-        if (!best) throw new Error(`${line.path} does not fit an empty ${options.printer.name} plate`)
-        placed = { sheet, at: best.at, o: best.o }
+        const fitting = margins.filter((mm) => orientations.some((o) => o.w <= inner(mm).w && o.h <= inner(mm).d))
+        let found: ReturnType<typeof newSheet>
+        for (const tower of [true, false]) {
+          for (const mm of fitting.length ? fitting : [tightMargin]) if ((found = newSheet(mm, tower))) break
+          if (found) break
+        }
+        if (!found) throw new Error(`${line.path} does not fit an empty ${options.printer.name} plate`)
+        sheets.push(found.sheet)
+        placed = { sheet: found.sheet, at: found.best.at, o: found.best.o }
       }
       const { sheet, at, o } = placed
       sheet.packer.place({ x: at.x, y: at.y, w: o.w + spacing, h: o.h + spacing })
@@ -206,7 +221,7 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
       })
     }
     for (const sheet of sheets) {
-      plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items: centred(sheet.items, options, sheet.margin) })
+      plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items: centred(sheet.items, options, sheet.margin, sheet.tower) })
     }
     for (const items of diagonalPlates(diagonal, group.material, options, margins, spacing)) {
       plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items })
@@ -236,7 +251,7 @@ function diagonalPlates(
   material: Material, options: PackOptions, margins: readonly number[], spacing: number,
 ): PlacedItem[][] {
   const { width: W, depth: D } = options.printer.bed
-  const zones = (options.printer.excluded ?? []).map((z) => box(z as Point[]))
+  const zones = keptClear(options, true).map((z) => box(z as Point[]))
   const sorted = [...parts].sort((a, b) => b.rect.w - a.rect.w)
   const plates: PlacedItem[][] = []
 
@@ -315,13 +330,18 @@ function isSmall(part: PartMeasure, item: PlacedItem): boolean {
  * unless that would push something off the plate or into a reserved area; then it tries moving along one axis
  * only, and otherwise leaves them where they were packed.
  */
-function centred(items: PlacedItem[], options: PackOptions, margin: number): PlacedItem[] {
+/** The areas parts keep clear of: the printer's reserved areas, and the wipe tower's unless the plate has none. */
+function keptClear(options: PackOptions, tower: boolean): readonly (readonly Point[])[] {
+  return [...(options.printer.excluded ?? []), ...(tower && options.wipeTowerZone ? [options.wipeTowerZone] : [])]
+}
+
+function centred(items: PlacedItem[], options: PackOptions, margin: number, tower: boolean): PlacedItem[] {
   const { width: W, depth: D } = options.printer.bed
   const boxes = items.map((item) => box(footprintOnPlate(item, options.catalog.get(item.path))))
   const all = boxes.reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))
   const dx = W / 2 - (all.x0 + all.x1) / 2
   const dy = D / 2 - (all.y0 + all.y1) / 2
-  const zones = (options.printer.excluded ?? []).map((z) => box(z as Point[]))
+  const zones = keptClear(options, tower).map((z) => box(z as Point[]))
   // Small parts keep their extra distance from the edges, if they had it before the move.
   const edgeOf = boxes.map((b, i) => {
     const small = isSmall(options.catalog.get(items[i].path), items[i])

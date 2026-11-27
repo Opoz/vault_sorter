@@ -98,8 +98,7 @@ describe.skipIf(!enabled)('a Bambu project with painted parts, sliced by Bambu S
       const facade = all.find((l) => /Facade/.test(l.path))!
       const key = all.find((l) => /Key/.test(l.path))!
       const lines = withPaint(all, new Map([[facade.path, [{ colour: '#C0392B', count: 1 }]], [key.path, [{ colour: '#2E86DE', count: key.qty }]]]), colours)
-      const excluded = [...(printer.excluded ?? []), ...(mixing ? [primeTowerSpot(settings).zone] : [])]
-      const plates = packPlates(lines, { catalog: realCatalog, printer: { ...printer, excluded }, allowColourMixing: mixing })
+      const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: mixing, wipeTowerZone: mixing ? primeTowerSpot(settings).zone : undefined })
 
       const dir = mkdtempSync(join(tmpdir(), 'vault-slice-'))
       const projectPath = join(dir, 'painted.3mf')
@@ -127,4 +126,43 @@ describe.skipIf(!enabled)('a Bambu project with painted parts, sliced by Bambu S
       expect([...used].some((f) => Number(f) >= 4), `filaments used: ${[...used]}`).toBe(true)
     }, 1_200_000)
   }
+})
+
+// Reported: an L7 tower on the H2S, colours mixing, failed to save. The L7 Box 4F can't keep clear of the wipe
+// tower's corner, so it goes on a plate of its own, where one filament means no wipe tower. Only that plate is
+// sliced: mixed plates on the H2S still meet the wipe tower (issue #19).
+describe.skipIf(!enabled)('an L7 tower on the H2S with colours mixing, sliced by Bambu Studio', () => {
+  it('slices the plate the L7 box has to itself', async () => {
+    const printer = printersJson.printers.find((p) => p.id === 'h2s')! as unknown as PrinterBed
+    const settings = JSON.parse(readFileSync(join(__dirname, '../data/bambu/h2s.json'), 'utf8'))
+    const l7: Tower = {
+      width: 'L', depth: 7, roof: 'bowl', bottom: 'wheels', backbone: 'none',
+      rows: [{ height: '4F', units: [drawer('L')] }, { height: '4F', units: [{ kind: 'sustainer', width: 'L', moduleType: 'flat' }] }],
+    }
+    const lines = partsForTower(l7, { catalog: realCatalog, printer })
+    const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: primeTowerSpot(settings).zone })
+    const dir = mkdtempSync(join(tmpdir(), 'vault-slice-'))
+    const projectPath = join(dir, 'l7.3mf')
+    const chunks: Uint8Array[] = []
+    await writeBambuProject(
+      {
+        plates, printer, settings, colours: { body: '#D3D5D2', accent: '#8A8F93', secondary: '#2F3236' },
+        meshFor: async (path) => {
+          const b = readFileSync(join(VAULT, path))
+          return readStl(b.buffer.slice(b.byteOffset, b.byteOffset + b.byteLength) as ArrayBuffer)
+        },
+      },
+      async (c) => { chunks.push(c) },
+    )
+    writeFileSync(projectPath, Buffer.concat(chunks))
+    if (process.env.KEEP_SLICE) console.log('PROJECT l7', projectPath, 'plates', plates.length)
+    const boxPlate = plates.find((p) => p.items.some((i) => /L7 Box 4F/.test(i.path)))!
+    expect(boxPlate.items).toHaveLength(1)
+    try {
+      execFileSync(BAMBU, ['--slice', String(boxPlate.index), '--outputdir', dir, projectPath], { timeout: 900_000, stdio: 'ignore' })
+    } catch { /* the result file says what happened */ }
+    const result = JSON.parse(readFileSync(join(dir, 'result.json'), 'utf8'))
+    expect(result.error_string).toBe('Success.')
+    expect(result.sliced_plates.map((p: { id: number }) => p.id)).toEqual([boxPlate.index])
+  }, 1_200_000)
 })

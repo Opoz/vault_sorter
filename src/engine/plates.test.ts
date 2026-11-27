@@ -334,3 +334,47 @@ describe('packPlates with painted parts', () => {
     expect(plates.flatMap((p) => p.items).filter((it) => it.colour === '#C0392B')).toHaveLength(facade.qty)
   })
 })
+
+describe('packPlates near reserved areas', () => {
+  // A strip reserved at the back (shaped like the H2S clumping-detection strip, y 302-322). The L7 Box 4F
+  // (299 × 311.8 mm) only fits turned, 299 mm deep, 3 mm in front of it: less than a 5 mm edge margin, so the
+  // plate needs a tighter one.
+  const h2s = { name: 'Bambu Lab H2S', bed: { width: 340, depth: 320 }, height: 340, excluded: [[[172.3, 302], [232.5, 302], [232.5, 322], [172.3, 322]]] as [number, number][][] }
+  const box = '01. DRAWERS/03. L Families/L7/Boxes/L7 Box 4F.stl'
+
+  it('falls back to a tighter edge margin when the chosen one only fails because of a reserved area', () => {
+    const plates = packPlates([{ path: box, qty: 2, role: 'body', source: 't', flags: [] }], { catalog: realCatalog, printer: h2s, allowColourMixing: false, edgeMarginMm: 5 })
+    expect(plates).toHaveLength(2)
+    for (const plate of plates) {
+      const pts = footprints(plate)[0]
+      expect(Math.max(...pts.map(([, y]) => y))).toBeLessThanOrEqual(302)
+      expect(Math.min(...pts.map(([, y]) => y))).toBeGreaterThanOrEqual(0)
+    }
+  })
+})
+
+describe('packPlates with a wipe tower', () => {
+  // With colours mixing, the wipe tower's corner of the plate is kept clear. The L7 Box 4F covers nearly the whole
+  // H2S bed either way round, so it can't keep clear of it; alone on a plate it prints in one filament, and
+  // Bambu Studio builds no wipe tower there.
+  const box = '01. DRAWERS/03. L Families/L7/Boxes/L7 Box 4F.stl'
+  const tower = [[218.96, 284.7], [288.96, 284.7], [288.96, 354.7], [218.96, 354.7]] as [number, number][]
+
+  it('puts a part that cannot keep clear of the wipe tower on a plate of its own, ignoring the tower there', () => {
+    const lines = [
+      { path: box, qty: 1, role: 'body' as const, source: 't', flags: [] },
+      { path: '01. DRAWERS/07. Universal/Latch.stl', qty: 4, role: 'secondary' as const, source: 't', flags: [] },
+    ]
+    const plates = packPlates(lines, { catalog: realCatalog, printer: H2S, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: tower })
+    const boxPlate = plates.find((p) => p.items.some((i) => i.path === box))!
+    expect(boxPlate.items).toHaveLength(1)
+    // Every other plate, which may change filament, keeps clear of the tower.
+    for (const plate of plates.filter((p) => p !== boxPlate)) {
+      for (const pts of footprints(plate)) {
+        const clear = Math.max(...pts.map(([x]) => x)) <= tower[0][0] || Math.min(...pts.map(([x]) => x)) >= tower[1][0] ||
+          Math.max(...pts.map(([, y]) => y)) <= tower[0][1]
+        expect(clear).toBe(true)
+      }
+    }
+  })
+})

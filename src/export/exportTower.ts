@@ -51,9 +51,8 @@ export function onlyPart(lines: readonly PartLine[], path: string): PartLine[] {
 export function platesFor(req: ExportRequest, primeTowerZone?: [number, number][]): PackedPlate[] {
   const all = partsForTower(req.tower, { catalog: req.catalog, printer: req.printer, splitParts: req.splitParts })
   const lines = req.only ? onlyPart(all, req.only) : req.painted ? withPaint(all, req.painted, req.colours) : all
-  const excluded = [...(req.printer.excluded ?? []), ...(primeTowerZone ? [primeTowerZone] : [])]
   return packPlates(lines, {
-    catalog: req.catalog, printer: { ...req.printer, excluded }, allowColourMixing: req.allowColourMixing,
+    catalog: req.catalog, printer: req.printer, allowColourMixing: req.allowColourMixing, wipeTowerZone: primeTowerZone,
     edgeMarginMm: req.plateEdgeMm, spacingMm: DENSITY_SPACING_MM[req.plateDensity],
   })
 }

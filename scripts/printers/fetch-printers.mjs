@@ -66,9 +66,11 @@ for (const name of subPath.keys()) {
     bed,
     height,
     plate: { ...plate, height: plateHeight },
-    // Areas of the plate the printer reserves: a corner (bed_exclude_area) or a strip at the back
-    // (wrapping_exclude_area). Each is one outline; empty ones are left out.
-    excluded: [p.bed_exclude_area, p.wrapping_exclude_area]
+    // Areas of the plate the printer reserves (bed_exclude_area, a corner on the X1 and P1). Each is one outline;
+    // empty ones are left out. The strip at the back of the H2 and P2S printers (wrapping_exclude_area) is left
+    // out: it is only reserved with clumping detection on, which the exported projects leave off
+    // (enable_wrapping_detection = 0 in every template), and Bambu Studio slices parts across it.
+    excluded: [p.bed_exclude_area]
       .map((a) => areaPoints(a ?? []))
       .filter((pts) => pts.length >= 3 && pts.some(([x, y]) => x !== 0 || y !== 0)),
   })
