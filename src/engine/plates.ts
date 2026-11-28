@@ -37,6 +37,8 @@ export interface PackedPlate {
   readonly colour?: string
   readonly material: Material
   readonly items: readonly PlacedItem[]
+  /** Height of the tallest part on the plate, mm: Bambu Studio sizes the plate's wipe tower by it. */
+  readonly tallestMm: number
   /**
    * The smallest gap between a part and the plate edge. Less than the chosen edge margin only on a plate whose one
    * part can't keep that margin anywhere; the user should be told.
@@ -48,10 +50,12 @@ export interface PackOptions {
   readonly catalog: Catalog
   readonly printer: PrinterBed
   /**
-   * Where the wipe tower stands when colours mix: kept clear like a reserved area, except on a plate holding one
-   * part that can't keep clear of it. That plate prints in one filament, so it gets no wipe tower.
+   * Where the wipe tower stands when colours mix, for a plate whose tallest part is this tall (Bambu Studio builds
+   * a deeper tower for taller parts; a taller plate's area holds a shorter one's). Kept clear like a reserved area,
+   * except on a plate holding one part that can't keep clear of it. That plate prints in one filament, so it gets
+   * no wipe tower.
    */
-  readonly wipeTowerZone?: readonly Point[]
+  readonly wipeTowerZone?: (tallestMm: number) => readonly Point[]
   readonly allowColourMixing: boolean
   readonly spacingMm?: number
   /**
@@ -108,7 +112,7 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
     groups.set(key, group)
   }
 
-  const plates: Omit<PackedPlate, 'index' | 'edgeMm'>[] = []
+  const plates: Omit<PackedPlate, 'index' | 'edgeMm' | 'tallestMm'>[] = []
   const order = ['body', 'accent', 'secondary', 'pla', 'tpu']
   // Painted colours print after the three roles, before TPU.
   const rank = (key: string) => (order.includes(key) ? order.indexOf(key) : 2.5)
@@ -118,7 +122,33 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
     // `left`/`right`: how far across. Small parts all aim for the middle of that front edge, so they gather
     // side by side in front of the large parts rather than queueing one behind another.
     // A sheet with less than the chosen margin is `solo`: it holds the one part that needed it.
-    const sheets: { packer: MaxRects; items: PlacedItem[]; margin: number; solo: boolean; tower: boolean; front: number; left: number; right: number }[] = []
+    // `towerMm`: the part height the sheet's wipe tower area is kept for; `rects`: what's packed on it.
+    type Sheet = {
+      packer: MaxRects; items: PlacedItem[]; rects: Rect[]; margin: number; solo: boolean; tower: boolean; towerMm: number
+      front: number; left: number; right: number
+    }
+    const sheets: Sheet[] = []
+    // The rectangle blocked out on a sheet's packer for a reserved area. Reserved areas keep the edge margin from
+    // parts (like the plate edge, not the spacing between parts). Packed rectangles carry the spacing on their
+    // right and front side, so the blocked rectangle starts that much later and is that much shorter.
+    const blocked = (zone: readonly Point[], m: number): Rect => {
+      const xs = zone.map(([x]) => x)
+      const ys = zone.map(([, y]) => y)
+      const zx0 = Math.min(...xs) - m, zx1 = Math.max(...xs) - m
+      // Packer y runs from the back: flip the zone's y range.
+      const zy0 = inner(m).d - (Math.max(...ys) - m), zy1 = inner(m).d - (Math.min(...ys) - m)
+      const x = zx0 - m + spacing, y = zy0 - m + spacing
+      return { x, y, w: Math.max(0.01, zx1 + m - x), h: Math.max(0.01, zy1 + m - y) }
+    }
+    // A part taller than a sheet's wipe tower area was kept for may join it only if the bigger tower's area is free.
+    const roomForTower = (sheet: Sheet, heightMm: number): boolean => {
+      if (!sheet.tower || !options.wipeTowerZone || heightMm <= sheet.towerMm) return true
+      const r = blocked(options.wipeTowerZone(heightMm), sheet.margin)
+      if (sheet.rects.some((o) => o.x < r.x + r.w - 1e-6 && r.x < o.x + o.w - 1e-6 && o.y < r.y + r.h - 1e-6 && r.y < o.y + o.h - 1e-6)) return false
+      sheet.packer.place(r)
+      sheet.towerMm = heightMm
+      return true
+    }
     const diagonal: { line: PartLine; part: PartMeasure; rect: { angleDeg: number; w: number; h: number } }[] = []
     const shapes = group.parts
       .map(({ line, part }) => ({ line, part, rect: minAreaRect(part.outline) }))
@@ -145,14 +175,14 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
       }
 
       // Gaps: every rectangle grows by the spacing, and so does the bed, so parts may touch the bed edge.
-      let placed: { sheet: (typeof sheets)[number]; at: { x: number; y: number }; o: (typeof orientations)[number] } | undefined
+      let placed: { sheet: Sheet; at: { x: number; y: number }; o: (typeof orientations)[number] } | undefined
       // Sheets are packed from the back of the plate (packer y runs from back to front), so large parts, placed
       // first by best-short-side-fit, gather at the back. Small parts take the free spot nearest the middle of the
       // front edge of the large parts already placed (or of the plate, before any are), first only where they stay clear of the plate edges, then anywhere.
       // Small parts try, in turn: in front of the large parts and clear of the edges; clear of the edges; anywhere.
       // (A small part beside the tall Top Handle made Bambu Studio report G-code conflicts; in front, it didn't.)
       type Tier = 'front' | 'clear' | 'any'
-      const findOn = (sheet: (typeof sheets)[number], tier: Tier) => {
+      const findOn = (sheet: Sheet, tier: Tier) => {
         const { w: sw, d: sd } = inner(sheet.margin)
         const clear = Math.max(0, SMALL_PART_EDGE_MM - sheet.margin)
         let best: { score: number; at: { x: number; y: number }; o: (typeof orientations)[number] } | undefined
@@ -169,7 +199,8 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
       for (const tier of small ? (['front', 'clear', 'any'] as const) : (['any'] as const)) {
         for (const sheet of sheets) {
           if (sheet.solo) continue
-          const best = findOn(sheet, tier)
+          // (A grown tower area stays grown even if the part then doesn't fit: that only costs room on the sheet.)
+          const best = roomForTower(sheet, part.size[2]) ? findOn(sheet, tier) : undefined
           if (best) { placed = { sheet, at: best.at, o: best.o }; break }
         }
         if (placed) break
@@ -179,19 +210,11 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
         // The bed size alone can allow a margin that the printer's reserved areas don't (the L7 Box 4F on the H2S
         // fits turned only 3 mm in front of the reserved strip at the back), so each margin is tried in turn.
         const newSheet = (m: number, tower: boolean) => {
-          const sheet = { packer: new MaxRects(inner(m).w + spacing, inner(m).d + spacing), items: [] as PlacedItem[], margin: m, solo: m < margin || !tower, tower, front: 0, left: Infinity, right: -Infinity }
-          // Reserved areas are blocked out so parts keep the edge margin from them (like the plate edge, not the
-          // spacing between parts). Packed rectangles carry the spacing on their right and front side, so the
-          // blocked rectangle starts that much later and is that much shorter.
-          for (const zone of keptClear(options, tower)) {
-            const xs = zone.map(([x]) => x)
-            const ys = zone.map(([, y]) => y)
-            const zx0 = Math.min(...xs) - m, zx1 = Math.max(...xs) - m
-            // Packer y runs from the back: flip the zone's y range.
-            const zy0 = inner(m).d - (Math.max(...ys) - m), zy1 = inner(m).d - (Math.min(...ys) - m)
-            const x = zx0 - m + spacing, y = zy0 - m + spacing
-            sheet.packer.place({ x, y, w: Math.max(0.01, zx1 + m - x), h: Math.max(0.01, zy1 + m - y) })
+          const sheet: Sheet = {
+            packer: new MaxRects(inner(m).w + spacing, inner(m).d + spacing), items: [], rects: [], margin: m, solo: m < margin || !tower, tower,
+            towerMm: part.size[2], front: 0, left: Infinity, right: -Infinity,
           }
+          for (const zone of keptClear(options, tower ? part.size[2] : undefined)) sheet.packer.place(blocked(zone, m))
           const best = findOn(sheet, 'front') ?? findOn(sheet, 'clear') ?? findOn(sheet, 'any')
           return best && { sheet, best }
         }
@@ -206,7 +229,9 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
         placed = { sheet: found.sheet, at: found.best.at, o: found.best.o }
       }
       const { sheet, at, o } = placed
-      sheet.packer.place({ x: at.x, y: at.y, w: o.w + spacing, h: o.h + spacing })
+      const packed = { x: at.x, y: at.y, w: o.w + spacing, h: o.h + spacing }
+      sheet.packer.place(packed)
+      sheet.rects.push(packed)
       if (!small) {
         sheet.front = Math.max(sheet.front, at.y + o.h + spacing)
         sheet.left = Math.min(sheet.left, at.x)
@@ -221,13 +246,15 @@ export function packPlates(lines: readonly PartLine[], options: PackOptions): Pa
       })
     }
     for (const sheet of sheets) {
-      plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items: centred(sheet.items, options, sheet.margin, sheet.tower) })
+      plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items: centred(sheet.items, options, sheet.margin, sheet.tower ? sheet.towerMm : undefined) })
     }
     for (const items of diagonalPlates(diagonal, group.material, options, margins, spacing)) {
       plates.push({ role: group.role, ...(group.colour ? { colour: group.colour } : {}), material: group.material, items })
     }
   }
-  return plates.map((p, i) => ({ ...p, index: i + 1, edgeMm: edgeGap(p.items, options) }))
+  return plates.map((p, i) => ({
+    ...p, index: i + 1, edgeMm: edgeGap(p.items, options), tallestMm: Math.max(0, ...p.items.map((it) => options.catalog.get(it.path).size[2])),
+  }))
 }
 
 /** Smallest distance from any part on a plate to the plate's edge. */
@@ -251,7 +278,6 @@ function diagonalPlates(
   material: Material, options: PackOptions, margins: readonly number[], spacing: number,
 ): PlacedItem[][] {
   const { width: W, depth: D } = options.printer.bed
-  const zones = keptClear(options, true).map((z) => box(z as Point[]))
   const sorted = [...parts].sort((a, b) => b.rect.w - a.rect.w)
   const plates: PlacedItem[][] = []
 
@@ -261,6 +287,7 @@ function diagonalPlates(
     const id = D - 2 * margin
     const length = Math.max(...group.map((g) => g.rect.w))
     const thickness = group.reduce((t, g) => t + g.rect.h, 0) + spacing * (group.length - 1)
+    const zones = keptClear(options, Math.max(...group.map((g) => g.part.size[2]))).map((z) => box(z as Point[]))
     let best: { phi: number; slack: number } | undefined
     for (let deg = 0; deg < 180; deg += 0.25) {
       const [c, s] = cosSin(deg)
@@ -330,18 +357,21 @@ function isSmall(part: PartMeasure, item: PlacedItem): boolean {
  * unless that would push something off the plate or into a reserved area; then it tries moving along one axis
  * only, and otherwise leaves them where they were packed.
  */
-/** The areas parts keep clear of: the printer's reserved areas, and the wipe tower's unless the plate has none. */
-function keptClear(options: PackOptions, tower: boolean): readonly (readonly Point[])[] {
-  return [...(options.printer.excluded ?? []), ...(tower && options.wipeTowerZone ? [options.wipeTowerZone] : [])]
+/**
+ * The areas parts keep clear of: the printer's reserved areas, and the wipe tower's for a plate whose tallest part
+ * is `towerMm` tall (none when undefined: the plate has no wipe tower).
+ */
+function keptClear(options: PackOptions, towerMm: number | undefined): readonly (readonly Point[])[] {
+  return [...(options.printer.excluded ?? []), ...(towerMm !== undefined && options.wipeTowerZone ? [options.wipeTowerZone(towerMm)] : [])]
 }
 
-function centred(items: PlacedItem[], options: PackOptions, margin: number, tower: boolean): PlacedItem[] {
+function centred(items: PlacedItem[], options: PackOptions, margin: number, towerMm: number | undefined): PlacedItem[] {
   const { width: W, depth: D } = options.printer.bed
   const boxes = items.map((item) => box(footprintOnPlate(item, options.catalog.get(item.path))))
   const all = boxes.reduce((a, b) => ({ x0: Math.min(a.x0, b.x0), y0: Math.min(a.y0, b.y0), x1: Math.max(a.x1, b.x1), y1: Math.max(a.y1, b.y1) }))
   const dx = W / 2 - (all.x0 + all.x1) / 2
   const dy = D / 2 - (all.y0 + all.y1) / 2
-  const zones = keptClear(options, tower).map((z) => box(z as Point[]))
+  const zones = keptClear(options, towerMm).map((z) => box(z as Point[]))
   // Small parts keep their extra distance from the edges, if they had it before the move.
   const edgeOf = boxes.map((b, i) => {
     const small = isSmall(options.catalog.get(items[i].path), items[i])

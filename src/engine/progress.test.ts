@@ -5,7 +5,7 @@ import { partProgress, platesDone } from './progress'
 
 const line = (path: string, qty: number): PartLine => ({ path, qty, role: 'body', source: 't', flags: [] })
 const plate = (index: number, ...paths: string[]): PackedPlate => ({
-  index, role: 'body', material: 'PLA', edgeMm: 5,
+  index, role: 'body', material: 'PLA', edgeMm: 5, tallestMm: 10,
   items: paths.map((path) => ({ path, role: 'body', material: 'PLA', angleDeg: 0, pivot: [0, 0], x: 0, y: 0 })),
 })
 

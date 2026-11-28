@@ -249,24 +249,102 @@ function projectSettings(input: BambuProjectInput, { slotOf, colours, added }: S
   if (!mixes) {
     settings.enable_prime_tower = '0'
   } else {
-    const { x, y } = primeTowerSpot(input.settings)
-    settings.wipe_tower_x = input.plates.map(() => String(x))
-    settings.wipe_tower_y = input.plates.map(() => String(y))
+    // Each plate's tower is sized for its own filaments and tallest part, as Bambu Studio sizes it; the packer
+    // kept at least that much clear.
+    const spots = input.plates.map((p) => primeTowerSpot(input.settings, new Set(p.items.map(slotOf)).size, p.tallestMm ?? input.printer.height))
+    settings.wipe_tower_x = spots.map((s) => String(s.x))
+    settings.wipe_tower_y = spots.map((s) => String(s.y))
   }
   return settings
 }
 
-/** Where the template puts the wipe tower, and a generous square around it to keep free when colours mix. */
-export function primeTowerSpot(settings: Record<string, unknown>): { x: number; y: number; zone: [number, number][] } {
-  const first = (key: string, fallback: number) => {
-    const v = settings[key]
-    const n = Number(Array.isArray(v) ? v[0] : v)
-    return Number.isFinite(n) ? n : fallback
+/** Bambu Studio's minimum wipe tower depth by tower height, mm (WipeTower::min_depth_per_height): tall towers are made deeper to stand. */
+const MIN_DEPTH_BY_HEIGHT: readonly [number, number][] = [[5, 5], [100, 20], [250, 40], [350, 60]]
+
+function minDepthForHeight(h: number): number {
+  const t = MIN_DEPTH_BY_HEIGHT
+  if (h <= t[0][0]) return t[0][1]
+  for (let i = 1; i < t.length; i++) {
+    if (h < t[i][0]) return t[i - 1][1] + ((h - t[i - 1][0]) / (t[i][0] - t[i - 1][0])) * (t[i][1] - t[i - 1][1])
   }
-  const x = first('wipe_tower_x', 15)
-  const y = first('wipe_tower_y', 220)
-  const SIZE = 70 // the tower's footprint grows with purge volume; keep plenty of room
-  return { x, y, zone: [[x, y], [x + SIZE, y], [x + SIZE, y + SIZE], [x, y + SIZE]] }
+  return t[t.length - 1][1]
+}
+
+/** A setting's first value as a number (Bambu Studio keeps most settings as strings, some per filament). */
+function setting(settings: Record<string, unknown>, key: string, fallback: number): number {
+  const v = settings[key]
+  const n = parseFloat(String(Array.isArray(v) ? v[0] : v))
+  return Number.isFinite(n) ? n : fallback
+}
+
+function settingList(settings: Record<string, unknown>, key: string): number[] {
+  const v = settings[key]
+  return (Array.isArray(v) ? v : [v]).map((x) => parseFloat(String(x))).filter(Number.isFinite)
+}
+
+/**
+ * The wipe tower Bambu Studio plans for a plate (issue #19): its side (it is square, brim left out) and brim, from
+ * how many filaments the plate uses and its tallest part. Follows Bambu Studio's own pre-slice estimate
+ * (PartPlate::estimate_wipe_tower_size), which it uses to place the tower before slicing and to keep it 15 mm
+ * from the bed edges: a tall plate gets a deep tower (about 58 mm for a 314 mm part on the H2S), and when the
+ * estimate ran past the back of the bed Bambu Studio pulled the tower forward onto the parts. Never smaller than
+ * the towers measured in its G-code: about √(280 + 470 × colour changes per layer) mm.
+ */
+export function wipeTowerSize(settings: Record<string, unknown>, filaments: number, heightMm: number): { side: number; brim: number } {
+  const n = Math.max(2, filaments)
+  const twoNozzles = settingList(settings, 'nozzle_diameter').length === 2
+  const primeVolume = settings.prime_volume_mode === 'Saving' ? 15 : Math.max(0, ...settingList(settings, 'filament_prime_volume'))
+  const diameter = Math.max(1.75, ...settingList(settings, 'filament_diameter'))
+  const changeVolume = (Math.max(0, ...settingList(settings, 'filament_change_length')) * Math.PI * diameter * diameter) / 4
+  const volume = primeVolume * (twoNozzles ? n : n - 1) + (twoNozzles ? changeVolume * Math.floor(n / 2) : 0)
+  const layer = setting(settings, 'layer_height', 0.2)
+  const gap = setting(settings, 'prime_tower_infill_gap', 150) / 100
+  const minDepth = minDepthForHeight(heightMm)
+  let side: number
+  if (String(settings.prime_tower_rib_wall ?? '1') !== '0') {
+    const fromVolume = Math.sqrt((volume / layer) * gap)
+    const depth = Math.max(minDepth, fromVolume)
+    const rib = Math.min(setting(settings, 'prime_tower_rib_width', 8), depth / 2)
+    side = rib / Math.SQRT2 + Math.max(depth + setting(settings, 'prime_tower_extra_rib_length', 0), fromVolume)
+  } else {
+    const width = setting(settings, 'prime_tower_width', 35)
+    side = Math.max(width, minDepth, (volume / (layer * width)) * gap)
+  }
+  const measured = Math.sqrt(300 + 500 * (n - 1)) + 2
+  const brimSetting = setting(settings, 'prime_tower_brim_width', -1)
+  // Automatic brim (-1): 8 mm for towers 100 mm or taller, less below (WipeTower::get_auto_brim_by_height).
+  const brim = brimSetting < 0 ? Math.min(8, (heightMm / 100) * 8) : brimSetting
+  return { side: Math.max(side, measured), brim: Math.max(1, brim) }
+}
+
+/** Room kept clear around the wipe tower's brim, beyond it. */
+const WIPE_TOWER_PAD_MM = 5
+/** Bambu Studio keeps the wipe tower this far from the bed edges, brim left out (WIPE_TOWER_MARGIN). */
+const WIPE_TOWER_EDGE_MM = 15
+
+/**
+ * Where the wipe tower goes on a plate and the area kept clear for it. Bambu Studio stands the tower with its
+ * front-left corner at wipe_tower_x/y, growing right and back, brim all round. It goes in the front-right corner
+ * (the door side), where the H3C's own template puts it: large parts pack at the back and small ones in front of
+ * them, beside the tower rather than squeezed between it and the large parts. The tower stays where every nozzle
+ * reaches and where Bambu Studio won't move it. Towers for fewer filaments or shorter parts share the corner, so
+ * each lies inside the area kept for a bigger one.
+ */
+export function primeTowerSpot(settings: Record<string, unknown>, filaments: number, heightMm: number): { x: number; y: number; zone: [number, number][] } {
+  const points = (area: unknown): number[][] =>
+    (Array.isArray(area) ? area : String(area ?? '').split(',')).filter(Boolean).map((p) => String(p).split('x').map(Number))
+  const bed = points(settings.printable_area)
+  // The part of the bed every nozzle reaches.
+  const areas = [bed, ...(Array.isArray(settings.extruder_printable_area) ? settings.extruder_printable_area.map(points) : [])].filter((a) => a.length >= 3)
+  const maxX = Math.min(Infinity, ...areas.map((a) => Math.max(...a.map(([x]) => x))))
+  const minY = Math.max(0, ...areas.map((a) => Math.min(...a.map(([, y]) => y))))
+  const bedMaxX = Math.max(...bed.map(([x]) => x))
+  const { side, brim } = wipeTowerSize(settings, filaments, heightMm)
+  const around = brim + WIPE_TOWER_PAD_MM
+  const x = Math.min(maxX - side - around, bedMaxX - side - WIPE_TOWER_EDGE_MM)
+  const y = Math.max(minY + around, WIPE_TOWER_EDGE_MM)
+  const [x0, y0, x1, y1] = [x - around, y - around, x + side + around, y + side + around]
+  return { x, y, zone: [[x0, y0], [x1, y0], [x1, y1], [x0, y1]] }
 }
 
 /**

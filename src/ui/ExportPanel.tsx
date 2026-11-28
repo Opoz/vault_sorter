@@ -5,7 +5,7 @@ import type { PackedPlate } from '../engine/plates'
 import { platesDone, type Printed } from '../engine/progress'
 import { changePrinted } from '../editor/layoutOps'
 import {
-  canStreamToFile, estimateProjectBytes, hasTemplate, platesFor, saveBambuProject, saveSingleStl, saveStlZip, type ExportRequest,
+  canStreamToFile, estimateProjectBytes, hasTemplate, loadTemplate, platesFor, saveBambuProject, saveSingleStl, saveStlZip, wipeTowerFor, type ExportRequest,
 } from '../export/exportTower'
 import type { VaultFolder } from '../export/vaultFolder'
 import { catalog, printerLabel, type Printer } from './data'
@@ -45,9 +45,20 @@ export function ExportPanel({ editor, tower, towerId, towerName, painted, reprin
     colours: editor.layout.colours,
     painted,
   }
+  // With colours mixing, the plates keep the wipe tower's corner clear, as the saved project does: that needs the
+  // printer's Bambu Studio settings, loaded when needed.
+  const mixing = editor.layout.allowColourMixing && hasTemplate(printer.id)
+  const [template, setTemplate] = useState<{ id: string; settings: Record<string, unknown> } | null>(null)
+  useEffect(() => {
+    if (!mixing || template?.id === printer.id) return
+    let live = true
+    loadTemplate(printer.id).then((settings) => { if (live) setTemplate({ id: printer.id, settings }) }).catch(() => {})
+    return () => { live = false }
+  }, [mixing, printer.id, template?.id])
+  const towerSettings = mixing && template?.id === printer.id ? template.settings : undefined
   const [plates, packError] = useMemo((): [PackedPlate[] | undefined, string | undefined] => {
-    try { return [platesFor(req), undefined] } catch (e) { return [undefined, e instanceof Error ? e.message : String(e)] }
-  }, [tower, printer, painted, editor.layout.colours, editor.layout.splitParts, editor.layout.allowColourMixing, editor.layout.plateEdgeMm, editor.layout.plateDensity]) // eslint-disable-line react-hooks/exhaustive-deps
+    try { return [platesFor(req, towerSettings ? wipeTowerFor(towerSettings) : undefined), undefined] } catch (e) { return [undefined, e instanceof Error ? e.message : String(e)] }
+  }, [towerSettings, tower, printer, painted, editor.layout.colours, editor.layout.splitParts, editor.layout.allowColourMixing, editor.layout.plateEdgeMm, editor.layout.plateDensity]) // eslint-disable-line react-hooks/exhaustive-deps
   // PLA colours the tower prints in: the Colour roles it uses and each painted colour.
   const plaColours = plates ? new Set(plates.flatMap((p) => p.items.filter((i) => i.material === 'PLA').map((i) => i.colour ?? i.role))).size : 0
   const templated = hasTemplate(printer.id)

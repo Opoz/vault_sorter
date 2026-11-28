@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createCatalog, type PartMeasure } from '../engine/catalog'
 import type { PartLine } from '../engine/parts'
 import { packPlates } from '../engine/plates'
-import { growFilaments, writeBambuProject } from './bambu3mf'
+import { growFilaments, primeTowerSpot, wipeTowerSize, writeBambuProject } from './bambu3mf'
 import type { Mesh } from './stl'
 
 // Box-shaped stand-in parts, so every position can be checked exactly.
@@ -223,5 +223,110 @@ describe('growFilaments', () => {
     expect(s.machine_max_speed_x).toEqual(template.machine_max_speed_x)
     expect(s.flush_volumes_vector).toEqual(template.flush_volumes_vector)
     expect(s.wipe_tower_x).toEqual(template.wipe_tower_x)
+  })
+})
+
+// The wipe tower (issue #19). It stands with its front-left corner at wipe_tower_x/y, grows right and back, and
+// has its brim all round. Before slicing, Bambu Studio sizes it by its own estimate (PartPlate::
+// estimate_wipe_tower_size) and moves it to stay 15 mm from the bed edges; the slice then builds it there. On a
+// plate of 314 mm parts that estimate is about 58 mm, and a tower at the back was pulled forward onto the parts.
+describe('wipe tower', () => {
+  const templates = import.meta.glob<Record<string, unknown>>('../data/bambu/*.json', { eager: true, import: 'default' })
+  const template = (id: string) => templates[`../data/bambu/${id}.json`]
+  const h2s = template('h2s')
+  const h2d = template('h2d')
+  const bounds = (zone: [number, number][]) => ({
+    x0: Math.min(...zone.map(([x]) => x)), x1: Math.max(...zone.map(([x]) => x)),
+    y0: Math.min(...zone.map(([, y]) => y)), y1: Math.max(...zone.map(([, y]) => y)),
+  })
+
+  it("matches Bambu Studio's estimate for a tall plate", () => {
+    // Prime volume 45 (the TPU slot's, the largest), 0.2 mm layers, 150% gap: √(45 / 0.2 × 1.5) = 18.4 mm from
+    // volume, raised to 52.8 mm for a 314 mm tower, plus the 8 mm rib / √2.
+    expect(wipeTowerSize(h2s, 2, 314).side).toBeCloseTo(52.8 + 8 / Math.SQRT2, 1)
+    expect(wipeTowerSize(h2s, 2, 314).brim).toBe(3)
+  })
+
+  it('is at least as big as the towers Bambu Studio printed', () => {
+    for (const [n, measured] of [[2, 27.4], [3, 34.9], [5, 46.5]]) expect(wipeTowerSize(h2s, n, 20).side).toBeGreaterThanOrEqual(measured)
+  })
+
+  it('gives tall towers on automatic brim an 8 mm brim', () => {
+    expect(wipeTowerSize(h2d, 2, 300).brim).toBe(8)
+    expect(wipeTowerSize(h2d, 2, 50).brim).toBe(4)
+  })
+
+  it('keeps clear the tower, its brim and a margin on every side', () => {
+    const { x, y, zone } = primeTowerSpot(h2s, 3, 100)
+    const { side, brim } = wipeTowerSize(h2s, 3, 100)
+    const b = bounds(zone)
+    expect(x - b.x0).toBeGreaterThanOrEqual(brim + 5 - 1e-9)
+    expect(y - b.y0).toBeGreaterThanOrEqual(brim + 5 - 1e-9)
+    expect(b.x1 - x).toBeGreaterThanOrEqual(side + brim + 5 - 1e-9)
+    expect(b.y1 - y).toBeGreaterThanOrEqual(side + brim + 5 - 1e-9)
+  })
+
+  it('stands in the front-right corner, where Bambu Studio leaves it, on every printer', () => {
+    for (const id of ['h2s', 'h2d', 'h2c', 'h3c', 'x1-carbon', 'p2s', 'a2l', 'x2d']) {
+      const s = template(id)
+      const bed = (s.printable_area as string[]).map((p) => p.split('x').map(Number))
+      const W = Math.max(...bed.map(([x]) => x)), D = Math.max(...bed.map(([, y]) => y))
+      for (const n of [2, 3, 6]) {
+        for (const h of [10, 120, 330]) {
+          const { x, y, zone } = primeTowerSpot(s, n, h)
+          const { side } = wipeTowerSize(s, n, h)
+          const at = `${id}, ${n} filaments, ${h} mm`
+          // Bambu Studio's legal range for the tower's corner: 15 mm from the edges, brim left out.
+          expect(x, at).toBeGreaterThanOrEqual(15)
+          expect(x + side, at).toBeLessThanOrEqual(W - 15 + 1e-9)
+          expect(y, at).toBeGreaterThanOrEqual(15)
+          expect(y + side, at).toBeLessThanOrEqual(D - 15 + 1e-9)
+          // Front-right: nearer the front and the right than the back and the left.
+          expect(y, at).toBeLessThan(D / 2)
+          expect(x, at).toBeGreaterThan(W / 2 - side)
+          // On the bed, clear of the printer's reserved corner.
+          const b = bounds(zone)
+          expect(b.x0 >= 0 && b.y0 >= 0 && b.x1 <= W + 1e-9 && b.y1 <= D + 1e-9, at).toBe(true)
+        }
+      }
+    }
+  })
+
+  it('keeps the tower where both nozzles of a two-nozzle printer reach', () => {
+    const { x } = primeTowerSpot(h2d, 5, 330)
+    expect(x).toBeGreaterThanOrEqual(25)
+    expect(x + wipeTowerSize(h2d, 5, 330).side).toBeLessThanOrEqual(325)
+  })
+
+  it("puts a smaller tower inside a bigger one's area", () => {
+    const big = bounds(primeTowerSpot(h2s, 4, 320).zone)
+    for (const [n, h] of [[2, 10], [3, 200], [4, 100]]) {
+      const small = bounds(primeTowerSpot(h2s, n, h).zone)
+      expect(small.x0).toBeGreaterThanOrEqual(big.x0 - 1e-9)
+      expect(small.y0).toBeGreaterThanOrEqual(big.y0 - 1e-9)
+      expect(small.x1).toBeLessThanOrEqual(big.x1 + 1e-9)
+      expect(small.y1).toBeLessThanOrEqual(big.y1 + 1e-9)
+    }
+  })
+
+  it("sizes each plate's tower for that plate's filaments and tallest part", async () => {
+    const lines: PartLine[] = [
+      { path: 'A/Module.stl', qty: 1, role: 'body', source: 't', flags: [] },
+      { path: 'A/Facade.stl', qty: 1, role: 'accent', source: 't', flags: [] },
+    ]
+    const settings = { ...h2s, filament_colour: ['#FFFFFF', '#000000', '#888888', '#222222'] }
+    const plates = packPlates(lines, { catalog, printer: H2S, allowColourMixing: true, wipeTowerZone: (h) => primeTowerSpot(settings, 2, h).zone })
+    const chunks: Uint8Array[] = []
+    await writeBambuProject(
+      { plates, printer: H2S, settings, colours: { body: '#D3D5D2', accent: '#8A8F93', secondary: '#2F3236' }, meshFor: async (path) => box(path) },
+      async (chunk) => { chunks.push(chunk) },
+    )
+    const zip = new Uint8Array(chunks.reduce((n, c) => n + c.length, 0))
+    let at = 0
+    for (const c of chunks) { zip.set(c, at); at += c.length }
+    const s = JSON.parse(strFromU8(unzipSync(zip)['Metadata/project_settings.config'])) as Record<string, unknown>
+    const spot = primeTowerSpot(settings, 2, 60)
+    expect((s.wipe_tower_x as string[]).map(Number)[0]).toBeCloseTo(spot.x)
+    expect((s.wipe_tower_y as string[]).map(Number)[0]).toBeCloseTo(spot.y)
   })
 })

@@ -365,7 +365,7 @@ describe('packPlates with a wipe tower', () => {
       { path: box, qty: 1, role: 'body' as const, source: 't', flags: [] },
       { path: '01. DRAWERS/07. Universal/Latch.stl', qty: 4, role: 'secondary' as const, source: 't', flags: [] },
     ]
-    const plates = packPlates(lines, { catalog: realCatalog, printer: H2S, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: tower })
+    const plates = packPlates(lines, { catalog: realCatalog, printer: H2S, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: () => tower })
     const boxPlate = plates.find((p) => p.items.some((i) => i.path === box))!
     expect(boxPlate.items).toHaveLength(1)
     // Every other plate, which may change filament, keeps clear of the tower.

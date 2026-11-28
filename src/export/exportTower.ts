@@ -8,7 +8,7 @@ import type { PrinterBed } from '../engine/fit'
 import type { Tower } from '../engine/model'
 import { withPaint, type PaintedCounts } from '../engine/paintLines'
 import { partsForTower, type PartLine } from '../engine/parts'
-import { DENSITY_SPACING_MM, packPlates, type Density, type PackedPlate } from '../engine/plates'
+import { DENSITY_SPACING_MM, materialOf, packPlates, type Density, type PackedPlate } from '../engine/plates'
 import templateIndex from '../data/bambu/index.json'
 import { primeTowerSpot, writeBambuProject } from './bambu3mf'
 import { meshReader, type VaultSource } from './vaultFolder'
@@ -18,7 +18,10 @@ const templateLoaders = import.meta.glob<Record<string, unknown>>(['../data/bamb
 /** Printers that have a captured Bambu Studio settings template. */
 export const hasTemplate = (printerId: string) => printerId in templateIndex
 
-async function loadTemplate(printerId: string): Promise<Record<string, unknown>> {
+/** The area kept clear for the wipe tower, by how many filaments share a plate and its tallest part, from a printer's settings. */
+export const wipeTowerFor = (settings: Record<string, unknown>) => (filaments: number, tallestMm: number) => primeTowerSpot(settings, filaments, tallestMm).zone
+
+export async function loadTemplate(printerId: string): Promise<Record<string, unknown>> {
   const load = templateLoaders[`../data/bambu/${printerId}.json`]
   if (!load) throw new Error(`No Bambu Studio settings for this printer yet`)
   return load()
@@ -48,11 +51,13 @@ export function onlyPart(lines: readonly PartLine[], path: string): PartLine[] {
 }
 
 /** The plates a Tower will be printed on, with the reserved areas of the printer kept clear. */
-export function platesFor(req: ExportRequest, primeTowerZone?: [number, number][]): PackedPlate[] {
+export function platesFor(req: ExportRequest, wipeTower?: (filaments: number, tallestMm: number) => [number, number][]): PackedPlate[] {
   const all = partsForTower(req.tower, { catalog: req.catalog, printer: req.printer, splitParts: req.splitParts })
   const lines = req.only ? onlyPart(all, req.only) : req.painted ? withPaint(all, req.painted, req.colours) : all
+  // The wipe tower grows with the PLA colours that may share a plate (issue #19).
+  const filaments = new Set(lines.filter((l) => materialOf(l.path) === 'PLA').map((l) => l.colour ?? l.role)).size
   return packPlates(lines, {
-    catalog: req.catalog, printer: req.printer, allowColourMixing: req.allowColourMixing, wipeTowerZone: primeTowerZone,
+    catalog: req.catalog, printer: req.printer, allowColourMixing: req.allowColourMixing, wipeTowerZone: wipeTower && ((tallestMm) => wipeTower(filaments, tallestMm)),
     edgeMarginMm: req.plateEdgeMm, spacingMm: DENSITY_SPACING_MM[req.plateDensity],
   })
 }
@@ -101,7 +106,7 @@ export async function saveBambuProject(req: ExportRequest, folder: VaultSource, 
   const out = await chooseFile(`${safeName(req.towerName)} - ${req.printer.name.replace('Bambu Lab ', '')}.3mf`, 'Bambu Studio project', '.3mf', 'model/3mf')
   try {
     const settings = await loadTemplate(req.printer.id)
-    const plates = platesFor(req, req.allowColourMixing ? primeTowerSpot(settings).zone : undefined)
+    const plates = platesFor(req, req.allowColourMixing ? wipeTowerFor(settings) : undefined)
     await writeBambuProject(
       { plates, printer: req.printer, settings, colours: req.colours, meshFor: meshReader(folder), onProgress },
       (chunk) => out.write(chunk),
