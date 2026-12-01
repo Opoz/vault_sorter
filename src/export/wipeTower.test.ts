@@ -11,7 +11,7 @@ import type { Tower, Unit } from '../engine/model'
 import { partsForTower } from '../engine/parts'
 import { footprintOnPlate, materialOf, packPlates, SMALL_PART_MM } from '../engine/plates'
 import { realCatalog } from '../engine/testing'
-import { primeTowerSpot, wipeTowerSize } from './bambu3mf'
+import { oneNozzleStrips, primeTowerSpot, wipeTowerSize } from './bambu3mf'
 
 const templates = import.meta.glob<Record<string, unknown>>('../data/bambu/*.json', { eager: true, import: 'default' })
 const drawer = (width: Unit['width']): Unit => ({ kind: 'drawer', width, baseplate: 'none', gearedRails: false, key: 'normal' })
@@ -49,6 +49,7 @@ describe('the wipe tower Bambu Studio plans, with colours mixing', () => {
         const filaments = new Set(lines.filter((l) => materialOf(l.path) === 'PLA').map((l) => l.role)).size
         plates = packPlates(lines, {
           catalog: realCatalog, printer, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: (h) => primeTowerSpot(settings, filaments, h).zone,
+          mixingKeptClear: oneNozzleStrips(settings),
         })
       } catch { continue }
 
@@ -63,6 +64,21 @@ describe('the wipe tower Bambu Studio plans, with colours mixing', () => {
             const b = box(footprintOnPlate(item, realCatalog.get(item.path)))
             const clear = b.x1 <= t.x0 || b.x0 >= t.x1 || b.y1 <= t.y0 || b.y0 >= t.y1
             expect(clear, `plate ${plate.index}: ${item.path} under the tower`).toBe(true)
+          }
+        }
+      })
+
+      // Bambu Studio may give a mixing plate's filaments to either nozzle of a two-nozzle printer, so its parts stay
+      // where both reach (x 25–325 on the H2D).
+      it(`keeps the parts of a plate that mixes colours where every nozzle reaches, on the ${id}, ${name} tower`, () => {
+        const strips = oneNozzleStrips(settings)
+        for (const plate of plates) {
+          if (new Set(plate.items.map((i) => i.colour ?? i.role)).size < 2) continue
+          for (const item of plate.items) {
+            const b = box(footprintOnPlate(item, realCatalog.get(item.path)))
+            for (const s of strips.map(box)) {
+              expect(b.x1 <= s.x0 || b.x0 >= s.x1, `plate ${plate.index}: ${item.path} where one nozzle can't reach`).toBe(true)
+            }
           }
         }
       })

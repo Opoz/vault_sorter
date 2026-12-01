@@ -17,10 +17,10 @@ import { partsForTower } from '../engine/parts'
 import { withPaint } from '../engine/paintLines'
 import { packPlates } from '../engine/plates'
 import { realCatalog } from '../engine/testing'
-import { primeTowerSpot, writeBambuProject } from './bambu3mf'
+import { oneNozzleStrips, primeTowerSpot, writeBambuProject } from './bambu3mf'
 import { readStl } from './stl'
 
-const VAULT = process.env.VAULT_DIR ?? join(__dirname, '../../261021_VAULT_USSA_S/261021_VAULT_USSA_S')
+const VAULT = process.env.VAULT_DIR ?? join(__dirname, '../../Vault Archive_18.11.2026')
 const BAMBU = process.env.BAMBU_STUDIO ?? 'C:/Program Files/Bambu Studio/bambu-studio.exe'
 const asked = process.env.SLICE_TEST === '1' || process.env.npm_lifecycle_event === 'test:slice'
 const enabled = asked && existsSync(VAULT) && existsSync(BAMBU)
@@ -98,7 +98,7 @@ describe.skipIf(!enabled)('a Bambu project with painted parts, sliced by Bambu S
       const facade = all.find((l) => /Facade/.test(l.path))!
       const key = all.find((l) => /Key/.test(l.path))!
       const lines = withPaint(all, new Map([[facade.path, [{ colour: '#C0392B', count: 1 }]], [key.path, [{ colour: '#2E86DE', count: key.qty }]]]), colours)
-      const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: mixing, wipeTowerZone: mixing ? (h) => primeTowerSpot(settings, new Set(lines.map((l) => l.colour ?? l.role)).size, h).zone : undefined })
+      const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: mixing, wipeTowerZone: mixing ? (h) => primeTowerSpot(settings, new Set(lines.map((l) => l.colour ?? l.role)).size, h).zone : undefined, mixingKeptClear: oneNozzleStrips(settings) })
 
       const dir = mkdtempSync(join(tmpdir(), 'vault-slice-'))
       const projectPath = join(dir, 'painted.3mf')
@@ -140,7 +140,7 @@ describe.skipIf(!enabled)('an L7 tower on the H2S with colours mixing, sliced by
       rows: [{ height: '4F', units: [drawer('L')] }, { height: '4F', units: [{ kind: 'sustainer', width: 'L', moduleType: 'flat' }] }],
     }
     const lines = partsForTower(l7, { catalog: realCatalog, printer })
-    const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: (h) => primeTowerSpot(settings, new Set(lines.filter((l) => !l.path.includes('(TPU)')).map((l) => l.role)).size, h).zone })
+    const plates = packPlates(lines, { catalog: realCatalog, printer, allowColourMixing: true, edgeMarginMm: 1, wipeTowerZone: (h) => primeTowerSpot(settings, new Set(lines.filter((l) => !l.path.includes('(TPU)')).map((l) => l.role)).size, h).zone, mixingKeptClear: oneNozzleStrips(settings) })
     const dir = mkdtempSync(join(tmpdir(), 'vault-slice-'))
     const projectPath = join(dir, 'l7.3mf')
     const chunks: Uint8Array[] = []

@@ -56,6 +56,11 @@ export interface PackOptions {
    * no wipe tower.
    */
   readonly wipeTowerZone?: (tallestMm: number) => readonly Point[]
+  /**
+   * Areas parts keep clear of on a plate with a wipe tower, where colours mix: on a two-nozzle printer, the strips
+   * only one nozzle reaches, since Bambu Studio may give that plate's filaments to either nozzle.
+   */
+  readonly mixingKeptClear?: readonly (readonly Point[])[]
   readonly allowColourMixing: boolean
   readonly spacingMm?: number
   /**
@@ -362,7 +367,10 @@ function isSmall(part: PartMeasure, item: PlacedItem): boolean {
  * is `towerMm` tall (none when undefined: the plate has no wipe tower).
  */
 function keptClear(options: PackOptions, towerMm: number | undefined): readonly (readonly Point[])[] {
-  return [...(options.printer.excluded ?? []), ...(towerMm !== undefined && options.wipeTowerZone ? [options.wipeTowerZone(towerMm)] : [])]
+  return [
+    ...(options.printer.excluded ?? []),
+    ...(towerMm !== undefined && options.wipeTowerZone ? [options.wipeTowerZone(towerMm), ...(options.mixingKeptClear ?? [])] : []),
+  ]
 }
 
 function centred(items: PlacedItem[], options: PackOptions, margin: number, towerMm: number | undefined): PlacedItem[] {

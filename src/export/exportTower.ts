@@ -10,7 +10,7 @@ import { withPaint, type PaintedCounts } from '../engine/paintLines'
 import { partsForTower, type PartLine } from '../engine/parts'
 import { DENSITY_SPACING_MM, materialOf, packPlates, type Density, type PackedPlate } from '../engine/plates'
 import templateIndex from '../data/bambu/index.json'
-import { primeTowerSpot, writeBambuProject } from './bambu3mf'
+import { oneNozzleStrips, primeTowerSpot, writeBambuProject } from './bambu3mf'
 import { meshReader, type VaultSource } from './vaultFolder'
 
 const templateLoaders = import.meta.glob<Record<string, unknown>>(['../data/bambu/*.json', '!../data/bambu/index.json'], { import: 'default' })
@@ -19,7 +19,15 @@ const templateLoaders = import.meta.glob<Record<string, unknown>>(['../data/bamb
 export const hasTemplate = (printerId: string) => printerId in templateIndex
 
 /** The area kept clear for the wipe tower, by how many filaments share a plate and its tallest part, from a printer's settings. */
-export const wipeTowerFor = (settings: Record<string, unknown>) => (filaments: number, tallestMm: number) => primeTowerSpot(settings, filaments, tallestMm).zone
+/** Where a plate's wipe tower goes, and what else a plate that mixes colours keeps clear, for a printer's settings. */
+export interface WipeTowerPlan {
+  readonly zone: (filaments: number, tallestMm: number) => [number, number][]
+  readonly keptClear: readonly [number, number][][]
+}
+export const wipeTowerFor = (settings: Record<string, unknown>): WipeTowerPlan => ({
+  zone: (filaments, tallestMm) => primeTowerSpot(settings, filaments, tallestMm).zone,
+  keptClear: oneNozzleStrips(settings),
+})
 
 export async function loadTemplate(printerId: string): Promise<Record<string, unknown>> {
   const load = templateLoaders[`../data/bambu/${printerId}.json`]
@@ -51,13 +59,13 @@ export function onlyPart(lines: readonly PartLine[], path: string): PartLine[] {
 }
 
 /** The plates a Tower will be printed on, with the reserved areas of the printer kept clear. */
-export function platesFor(req: ExportRequest, wipeTower?: (filaments: number, tallestMm: number) => [number, number][]): PackedPlate[] {
+export function platesFor(req: ExportRequest, wipeTower?: WipeTowerPlan): PackedPlate[] {
   const all = partsForTower(req.tower, { catalog: req.catalog, printer: req.printer, splitParts: req.splitParts })
   const lines = req.only ? onlyPart(all, req.only) : req.painted ? withPaint(all, req.painted, req.colours) : all
   // The wipe tower grows with the PLA colours that may share a plate (issue #19).
   const filaments = new Set(lines.filter((l) => materialOf(l.path) === 'PLA').map((l) => l.colour ?? l.role)).size
   return packPlates(lines, {
-    catalog: req.catalog, printer: req.printer, allowColourMixing: req.allowColourMixing, wipeTowerZone: wipeTower && ((tallestMm) => wipeTower(filaments, tallestMm)),
+    catalog: req.catalog, printer: req.printer, allowColourMixing: req.allowColourMixing, wipeTowerZone: wipeTower && ((tallestMm) => wipeTower.zone(filaments, tallestMm)), mixingKeptClear: wipeTower?.keptClear,
     edgeMarginMm: req.plateEdgeMm, spacingMm: DENSITY_SPACING_MM[req.plateDensity],
   })
 }

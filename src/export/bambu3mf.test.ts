@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { createCatalog, type PartMeasure } from '../engine/catalog'
 import type { PartLine } from '../engine/parts'
 import { packPlates } from '../engine/plates'
-import { growFilaments, primeTowerSpot, wipeTowerSize, writeBambuProject } from './bambu3mf'
+import { growFilaments, oneNozzleStrips, primeTowerSpot, wipeTowerSize, writeBambuProject } from './bambu3mf'
 import type { Mesh } from './stl'
 
 // Box-shaped stand-in parts, so every position can be checked exactly.
@@ -328,5 +328,15 @@ describe('wipe tower', () => {
     const spot = primeTowerSpot(settings, 2, 60)
     expect((s.wipe_tower_x as string[]).map(Number)[0]).toBeCloseTo(spot.x)
     expect((s.wipe_tower_y as string[]).map(Number)[0]).toBeCloseTo(spot.y)
+  })
+})
+
+describe('oneNozzleStrips', () => {
+  const template = (id: string) => import.meta.glob<Record<string, unknown>>('../data/bambu/*.json', { eager: true, import: 'default' })[`../data/bambu/${id}.json`]
+  it("marks the H2D's sides that only one nozzle reaches", () => {
+    expect(oneNozzleStrips(template('h2d'))).toEqual([[[0, 0], [25, 0], [25, 320], [0, 320]], [[325, 0], [350, 0], [350, 320], [325, 320]]])
+  })
+  it('marks nothing on a one-nozzle printer', () => {
+    expect(oneNozzleStrips(template('h2s'))).toEqual([])
   })
 })

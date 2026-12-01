@@ -348,6 +348,26 @@ export function primeTowerSpot(settings: Record<string, unknown>, filaments: num
 }
 
 /**
+ * The strips of the bed that only one nozzle of a two-nozzle printer reaches (the H2D's left nozzle stops at
+ * x 325, its right one starts at x 25): parts on a plate whose filaments may go to either nozzle keep clear of
+ * them, or Bambu Studio refuses the slice ("G-code in unprintable area of multi-extruder printers"). None on a
+ * one-nozzle printer. Only the sides are checked: the nozzles' areas share their front and back.
+ */
+export function oneNozzleStrips(settings: Record<string, unknown>): [number, number][][] {
+  const points = (area: unknown): number[][] =>
+    (Array.isArray(area) ? area : String(area ?? '').split(',')).filter(Boolean).map((p) => String(p).split('x').map(Number))
+  const nozzles = (Array.isArray(settings.extruder_printable_area) ? settings.extruder_printable_area.map(points) : []).filter((a) => a.length >= 3)
+  if (nozzles.length < 2) return []
+  const bed = points(settings.printable_area)
+  const [bx0, bx1] = [Math.min(...bed.map(([x]) => x)), Math.max(...bed.map(([x]) => x))]
+  const [by0, by1] = [Math.min(...bed.map(([, y]) => y)), Math.max(...bed.map(([, y]) => y))]
+  const x0 = Math.max(...nozzles.map((a) => Math.min(...a.map(([x]) => x))))
+  const x1 = Math.min(...nozzles.map((a) => Math.max(...a.map(([x]) => x))))
+  const strip = (from: number, to: number): [number, number][] => [[from, by0], [to, by0], [to, by1], [from, by1]]
+  return [...(x0 > bx0 ? [strip(bx0, x0)] : []), ...(x1 < bx1 ? [strip(x1, bx1)] : [])]
+}
+
+/**
  * The mesh, moved so its turning point sits at the origin and its bottom on z = 0, then turned. The build item
  * only translates it to its spot on its plate.
  */
