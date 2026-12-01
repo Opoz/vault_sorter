@@ -101,6 +101,10 @@ function UnitPanel({ editor, tower, unit, height }: { editor: Editor; tower: Edi
             <input type="checkbox" checked={unit.gearedRails} onChange={(e) => set({ gearedRails: e.target.checked })} />
             Geared rails, for extra locking force or several boxes in one module
           </label>
+          <label className="check">
+            <input type="checkbox" checked={!!unit.boltCovers} onChange={(e) => set({ boltCovers: e.target.checked })} />
+            Box covers for bolts, over the facade bolts inside each box
+          </label>
         </>
       ) : unit.width === 'L' || unit.width === 'XL' ? (
         <Field label="Inside">
@@ -212,6 +216,12 @@ function TowerPanel({ editor, tower, info, picked }: {
             ))}
           </select>
         </Field>
+      )}
+      {tower.roof === 'grid' && tower.width && (tower.topHandles ?? 1) > 0 && (
+        <label className="check">
+          <input type="checkbox" checked={!!tower.tallTopHandle} onChange={(e) => set({ tallTopHandle: e.target.checked })} />
+          Taller top handle, for a roomier grip
+        </label>
       )}
       <Field
         label="Bottom"

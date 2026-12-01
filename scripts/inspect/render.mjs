@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { dirname, resolve } from 'node:path'
 // The dev server to drive, and the Vault download to load into the 3D view (never committed; see README).
 const URL = process.env.PLANNER_URL ?? 'http://localhost:5173/'
-const VAULT = process.env.VAULT_DIR ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../261021_VAULT_USSA_S')
+const VAULT = process.env.VAULT_DIR ?? resolve(dirname(fileURLToPath(import.meta.url)), '../../Vault Archive_18.11.2026')
 const [out = 'check.png', cam = '-40,30', spread = '0', roof = 'none'] = process.argv.slice(2)
 const b = await chromium.launch({ channel: 'msedge', headless: true, args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] })
 const p = await b.newPage({ viewport: { width: 1400, height: 900 }, deviceScaleFactor: Number(process.env.DPR ?? 1) })

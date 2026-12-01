@@ -104,6 +104,7 @@ export interface EditorTower {
   readonly wallMount?: boolean
   /** Top Handles on a grid roof; absent means 1. */
   readonly topHandles?: number
+  readonly tallTopHandle?: boolean
   /** How many of each part file have been printed so far (print progress); absent until something is. */
   readonly printed?: Printed
   /** Parts painted another colour than their Colour role's (issue #7; see editor/paint.ts); absent when none are. */
@@ -180,7 +181,7 @@ export function removeTower(layout: EditorLayout, towerId: string): OpResult {
   return done({ ...layout, towers: layout.towers.filter((t) => t.id !== towerId) })
 }
 
-/** Widths that can share a Row, in order, for each Tower Width (Instructions Manual p8). */
+/** Widths that can share a Row, in order, for each Tower Width (Instructions Manual p9). */
 const ROW_FILLS: Record<Width, readonly (readonly Width[])[]> = {
   S: [['S']],
   M: [['M']],
@@ -385,7 +386,7 @@ export function setTowerWidth(layout: EditorLayout, towerId: string, width: Widt
 }
 
 export type TowerPatch = Partial<Pick<EditorTower,
-  'depth' | 'roof' | 'bottom' | 'backbone' | 'stationaryHandle' | 'pullOutHandle' | 'pegboard' | 'wallMount' | 'topHandles'>>
+  'depth' | 'roof' | 'bottom' | 'backbone' | 'stationaryHandle' | 'pullOutHandle' | 'pegboard' | 'wallMount' | 'topHandles' | 'tallTopHandle'>>
 
 /**
  * Change a Tower's settings. Settings the change rules out are cleared rather than refused, so picking an option
@@ -419,7 +420,7 @@ export function changePrinted(layout: EditorLayout, towerId: string, delta: Read
 }
 
 export type UnitPatch =
-  | Partial<Pick<EditorDrawer, 'baseplate' | 'gearedRails' | 'key' | 'boxes'>>
+  | Partial<Pick<EditorDrawer, 'baseplate' | 'gearedRails' | 'key' | 'boxes' | 'boltCovers'>>
   | Partial<Pick<EditorSustainer, 'moduleType'>>
 
 export function updateUnit(layout: EditorLayout, towerId: string, unitId: string, patch: UnitPatch): OpResult {
@@ -494,5 +495,6 @@ export function toEngineTower(tower: EditorTower, depth: Depth): Tower | null {
     pegboard: tower.pegboard,
     wallMount: tower.wallMount ?? false,
     topHandles: tower.topHandles,
+    tallTopHandle: tower.tallTopHandle,
   }
 }

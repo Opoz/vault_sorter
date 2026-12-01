@@ -2,7 +2,7 @@
 
 Unofficial planner for USSA's Vault 3D-printable storage system, targeting Bambu printers and Bambu Studio. A static web app that runs entirely in the browser.
 
-- The licensed Vault files (`261021_VAULT_USSA_S/`, STLs and PDF manuals) are git-ignored and must never be committed or bundled. Only measured numbers per part are shipped (see `docs/adr/0001-ship-part-measurements-not-geometry.md`).
+- The licensed Vault files (`Vault Archive_18.11.2026/`, STLs and the PDF manual) are git-ignored and must never be committed or bundled. Only measured numbers per part are shipped (see `docs/adr/0001-ship-part-measurements-not-geometry.md`).
 - When the manuals conflict or a part rule is inferred, flag it with its source; never pick a value silently.
 
 ## Agent skills

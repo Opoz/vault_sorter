@@ -1,6 +1,8 @@
 # Licensed USSA Vault files: never commit (see docs/adr/0001)
 261021_VAULT_USSA_S/
 *VAULT_USSA*/
+*Vault_USSA*/
+Vault Archive*/
 *.stl
 *.3mf
 __MACOSX/

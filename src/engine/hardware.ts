@@ -1,7 +1,7 @@
 /**
  * Hardware to buy for a Tower: bolts, rods, bearings, casters. Counts come from the Instructions Manual's
- * hardware list (p3) and illustrations (pp17–19) and the Modifications manual; disagreements between
- * pages are flagged, never resolved silently.
+ * hardware list (p4), its illustrations (pp18–20) and its Modifications Assembly pages (pp39–55); disagreements
+ * between pages are flagged, never resolved silently.
  */
 import { boxesOf, FLOORS, rowFloors, unitsOf, type Tower, type Width } from './model'
 import { backPieces, topHandleCount, type Flag } from './parts'
@@ -32,68 +32,68 @@ export function hardwareForTower(tower: Tower): HardwareLine[] {
           wants.push({
             item: 'M4 × 14 mm bolt',
             qty: perPage18,
-            source: 'Instructions Manual p3 and p18',
+            source: 'Instructions Manual p4 and p19',
             flags: perPage3 === perPage18 ? [] : [{
               kind: 'conflict',
               note: `${box} drawer: ${perPage18} bolts per p18 ("x6 for 2F/4F"), but ${perPage3} per p3 ("x4 per floor").`,
-              source: 'Instructions Manual p3 and p18',
+              source: 'Instructions Manual p4 and p19',
             }],
           })
         }
       } else {
         // p17: "x16 M4 14mm bolts, x8 M4 10mm bolts, x7 M4 20mm bolts - per module".
         wants.push(
-          { item: 'M4 × 14 mm bolt', qty: 16, source: 'Instructions Manual p3 and p17' },
-          { item: 'M4 × 10 mm bolt', qty: 8, source: 'Instructions Manual p3 and p17' },
-          { item: 'M4 × 20 mm bolt', qty: 7, source: 'Instructions Manual p3 and p17' },
+          { item: 'M4 × 14 mm bolt', qty: 16, source: 'Instructions Manual p4 and p18' },
+          { item: 'M4 × 10 mm bolt', qty: 8, source: 'Instructions Manual p4 and p18' },
+          { item: 'M4 × 20 mm bolt', qty: 7, source: 'Instructions Manual p4 and p18' },
         )
       }
     }
   }
 
   const handles = topHandleCount(tower)
-  if (handles > 0) wants.push({ item: 'M6 × 50 mm bolt', qty: 2 * handles, source: 'Instructions Manual p3 and p18' })
+  if (handles > 0) wants.push({ item: 'M6 × 50 mm bolt', qty: 2 * handles, source: 'Instructions Manual p4 and p19' })
   if (tower.roof === 'under table mount') {
     wants.push({
       item: 'Screws or thread inserts to fix the mount under the table',
       qty: 1,
-      source: 'Mounting Instructions pp10–12',
-      flags: [{ kind: 'inferred', note: 'The manual shows screws or thread inserts but no size or count.', source: 'Mounting Instructions pp10–12' }],
+      source: 'Instructions Manual pp65–67',
+      flags: [{ kind: 'inferred', note: 'The manual shows screws or thread inserts but no size or count.', source: 'Instructions Manual pp65–67' }],
     })
   }
 
   if (tower.bottom !== 'none') {
-    wants.push({ item: `M16 threaded rod, ${ROD_MM[tower.width]} mm`, qty: 1, source: 'Instructions Manual p3; Modifications p2' })
+    wants.push({ item: `M16 threaded rod, ${ROD_MM[tower.width]} mm`, qty: 1, source: 'Instructions Manual p4; p40' })
   }
   if (tower.bottom === 'wheels') {
     wants.push(
-      { item: 'M4 × 25 mm bolt', qty: 2 * 6, source: 'Instructions Manual p3 and p19' },
-      { item: '6205ZZ bearing', qty: 2, source: 'Instructions Manual p3' },
+      { item: 'M4 × 25 mm bolt', qty: 2 * 6, source: 'Instructions Manual p4 and p20' },
+      { item: '6205ZZ bearing', qty: 2, source: 'Instructions Manual p4' },
       {
         item: 'SCSAW stopper',
         qty: 2,
-        source: 'Instructions Manual p3',
+        source: 'Instructions Manual p4',
         flags: [{
           kind: 'conflict',
           note: 'Size given as 16d / 35D / 10 mm on one page and 16d / 30D / 10 mm on another.',
-          source: 'Instructions Manual p19 and Modifications p5',
+          source: 'Instructions Manual p20 and p43',
         }],
       },
-      { item: 'M6 × 90 mm bolt', qty: 2, source: 'Instructions Manual p3; Modifications p6' }, // the one foot opposite the wheels
+      { item: 'M6 × 90 mm bolt', qty: 2, source: 'Instructions Manual p4; p44' }, // the one foot opposite the wheels
     )
   }
   if (tower.bottom === 'feet') {
     wants.push({
-      item: 'M6 × 90 mm bolt', qty: 4, source: 'Instructions Manual p3',
-      flags: [{ kind: 'inferred', note: 'Two bolts per foot, and two feet assumed for a tower on feet alone.', source: 'Instructions Manual p3' }],
+      item: 'M6 × 90 mm bolt', qty: 4, source: 'Instructions Manual p4',
+      flags: [{ kind: 'inferred', note: 'Two bolts per foot, and two feet assumed for a tower on feet alone.', source: 'Instructions Manual p4' }],
     })
   }
   if (tower.bottom === 'casters') {
     wants.push({
       item: 'Caster with M8 bolt',
       qty: 4,
-      source: 'Modifications p17',
-      flags: [{ kind: 'inferred', note: 'Four casters under the base; the manual gives the M8 thread but no bolt length.', source: 'Modifications p17' }],
+      source: 'Instructions Manual p55',
+      flags: [{ kind: 'inferred', note: 'Four casters under the base; the manual gives the M8 thread but no bolt length.', source: 'Instructions Manual p55' }],
     })
   }
 
@@ -104,31 +104,35 @@ export function hardwareForTower(tower: Tower): HardwareLine[] {
     wants.push({
       item: 'M4 × 60–100 mm bolt',
       qty: 4 * boards,
-      source: 'Instructions Manual p3',
-      flags: [{ kind: 'inferred', note: 'Length depends on how many modules each backbone spans; count follows one backbone per Row.', source: 'Instructions Manual p3' }],
+      source: 'Instructions Manual p4',
+      flags: [{ kind: 'inferred', note: 'Length depends on how many modules each backbone spans; count follows one backbone per Row.', source: 'Instructions Manual p4' }],
     })
   }
 
-  if (tower.stationaryHandle) wants.push({ item: 'M4 × 60 mm bolt', qty: 8, source: 'Instructions Manual p3' })
+  if (tower.stationaryHandle) wants.push({ item: 'M4 × 60 mm bolt', qty: 8, source: 'Instructions Manual p4' })
   if (tower.pullOutHandle) {
     wants.push(
-      { item: 'M6 × 30 mm bolt', qty: 4, source: 'Instructions Manual p3' },
+      { item: 'M6 × 30 mm bolt', qty: 4, source: 'Instructions Manual p4' },
       {
-        item: 'M6 × 35 mm hex bolt', qty: 2, source: 'Instructions Manual p3; Modifications p13',
-        flags: [{ kind: 'conflict', note: 'The hardware list says M6 35 mm; the assembly step says "Hex M4 35MM bolts".', source: 'Instructions Manual p3; Modifications p13' }],
+        item: 'M6 × 35 mm hex bolt', qty: 2, source: 'Instructions Manual p4; p51',
+        flags: [{ kind: 'conflict', note: 'The hardware list says M6 35 mm; the assembly step says "Hex M4 35MM bolts".', source: 'Instructions Manual p4; p51' }],
       },
-      { item: 'M6 × 8 × 8 heat insert', qty: 2, source: 'Instructions Manual p3; Modifications p13' },
-      { item: 'M16 threaded rod, cut to the tower height', qty: 2, source: 'Instructions Manual p3; Modifications p14' },
+      {
+        // Two in the lock knobs (p51) and four in the handle, one per bolt (p52).
+        item: 'M6 × 8 × 8 heat insert', qty: 6, source: 'Instructions Manual pp4, 51–52',
+        flags: [{ kind: 'conflict', note: 'The hardware list says 2 per pull-out handle, but the assembly pages use 2 in the lock knobs and 4 in the handle (one per M6 30 mm bolt); 6 counted.', source: 'Instructions Manual p4; pp51–52' }],
+      },
+      { item: 'M16 threaded rod, cut to the tower height', qty: 2, source: 'Instructions Manual p4; p52' },
     )
   }
   if (tower.pegboard) {
-    wants.push({ item: 'M4 × 40 mm bolt', qty: 4 * pieces, source: 'Instructions Manual p3' })
+    wants.push({ item: 'M4 × 40 mm bolt', qty: 4 * pieces, source: 'Instructions Manual p4' })
   }
   if (tower.wallMount) {
     const units = tower.rows.reduce((n, r) => n + unitsOf(r).length, 0)
     wants.push({
-      item: 'Wall screws (with anchors if needed) for the wall mount second parts', qty: units, source: 'Mounting Instructions p6',
-      flags: [{ kind: 'inferred', note: 'The manual says to use anchors or wood screws to suit the wall, with no size or count; listed per second part.', source: 'Mounting Instructions p6' }],
+      item: 'Wall screws (with anchors if needed) for the wall mount second parts', qty: units, source: 'Instructions Manual p61',
+      flags: [{ kind: 'inferred', note: 'The manual says to use anchors or wood screws to suit the wall, with no size or count; listed per second part.', source: 'Instructions Manual p61' }],
     })
   }
 
@@ -147,7 +151,7 @@ function combine(wants: Want[]): HardwareLine[] {
   return [...byItem.values()]
 }
 
-/** "Instructions Manual p3 and p18" + "Instructions Manual p3 and p17" -> "Instructions Manual p3, p17 and p18". */
+/** "Instructions Manual p4 and p19" + "Instructions Manual p4 and p18" -> "Instructions Manual p4, p18 and p19". */
 export function mergeSources(a: string, b: string): string {
   const pages = new Map<string, string[]>()
   for (const entry of `${a}; ${b}`.split('; ')) {

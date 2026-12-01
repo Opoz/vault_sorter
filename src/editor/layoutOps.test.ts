@@ -26,7 +26,7 @@ describe('layout editing', () => {
     expect(rowFloors(layout.towers[0].rows[0])).toBe(2)
   })
 
-  // Instructions Manual p8: L = S+S, XL = S+M.
+  // Instructions Manual p9: L = S+S, XL = S+M.
   it('lets a second S sit beside an S in an L tower row', () => {
     const { layout, towerId } = towerWith({ ...drawer('L') })
     const s = ok(setTowerWidth(ok(removeUnit(layout, towerId, layout.towers[0].rows[0].columns[0].units[0].id)), towerId, 'L'))

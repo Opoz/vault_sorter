@@ -83,7 +83,7 @@ export function turnMatrix(axes: Axes): number[] {
   return m
 }
 
-export const POSE_SOURCE = 'Inferred from part sizes and the assembly pictures (Drawer Assembly pp1–8, Instructions Manual pp10–18, Modifications); not yet checked part by part'
+export const POSE_SOURCE = 'Inferred from part sizes and the assembly pictures (Instructions Manual pp11–19, 24–31 and 39–55); not yet checked part by part'
 
 /** Parts that are tools rather than pieces of the Tower, so they aren't drawn. */
 const TOOLS = [/\/wheels\/jig\.stl$/i]
@@ -150,7 +150,7 @@ export function assembleTower(tower: EditorTower, depth: Depth, options: Assembl
     placeLine(line, (n) => towerPart(line.path, group === 'roof' ? roofFrame : towerFrame, n, line.qty, roofT, measure, options.catalog), groupSpread, 'tower', parts, options.catalog.get(line.path).outline)
   }
   // Backbone and pegboard pieces, Row by Row. Backbones are stored as seen from behind: the flat, clean face (the
-  // file's −z) faces out, the side with the Module bosses (+z) against the Modules (Modifications p8). Pegboard
+  // file's −z) faces out, the side with the Module bosses (+z) against the Modules (Instructions Manual p46). Pegboard
   // attachments cover the backbone pieces of their Row, bottom up, on that outer face.
   tower.rows.forEach((row, ri) => {
     let y = rowBottoms[ri]
@@ -174,7 +174,7 @@ export function assembleTower(tower: EditorTower, depth: Depth, options: Assembl
       }
     }
   })
-  // The stationary handle bolts to the back of the topmost backbone piece, centred on it (Modifications p12).
+  // The stationary handle bolts to the back of the topmost backbone piece, centred on it (Instructions Manual p50).
   const backbones = parts.filter((p) => !p.unitId && /\/backbone\//i.test(p.path) && /backbone\.stl$/i.test(p.path))
   const topPiece = backbones.reduce<ScenePart | undefined>((a, p) => (!a || p.center[1] > a.center[1] ? p : a), undefined)
   if (topPiece && tower.stationaryHandle) {
@@ -283,11 +283,11 @@ const add = (a: Vec3, b: Vec3): Vec3 => [a[0] + b[0], a[1] + b[1], a[2] + b[2]]
 /** How far right of a Facade's middle its outer capped bolt hole is, for widths with four bolts (measured). */
 const OUTER_BOLT: Partial<Record<Width, number>> = { M: 92, L: 130, XL: 170 }
 /** Sustainer poses read from the files, matched to the pictures and confirmed by the user (no assembly manual). */
-const SUSTAINER_CHECK = 'Instructions Manual pp12 and 17, with the user'
+const SUSTAINER_CHECK = 'Instructions Manual pp13 and 18, with the user'
 /** Sustainer hinges, checked with the user against a product render as well. */
-const BACK_CHECK = 'Modifications pp7–15, with the user'
-const BASE_CHECK = 'Modifications pp2–6, with the user'
-const HINGE_CHECK = 'Instructions Manual pp12 and 17 and a product render, with the user'
+const BACK_CHECK = 'Instructions Manual pp45–53, with the user'
+const BASE_CHECK = 'Instructions Manual pp40–44, with the user'
+const HINGE_CHECK = 'Instructions Manual pp13 and 18 and a product render, with the user'
 /** How far either side of a sustainer Module's middle its hinges are (measured on the back-wall pads). */
 const HINGE_X: Record<Width, number> = { S: 51.5, M: 69, L: 86.5, XL: 131.5 }
 /** Widths whose Modules hold two latches. */
@@ -317,21 +317,22 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
     const boxBottom = f.y0 + (f.h - boxH) / 2
     const boxSpread: Vec3 = [0, 0, out]
     // Stored upside down, front facing +z: the "S3" mark and "align to connect" are on the file's −y side, which
-    // is the top (Drawer Assembly pp7–8), and the +z end is open.
-    if (/\bmodule\b/.test(file)) return { center: sitting(cx, f.y0, 0, [f.w, f.h, f.d]), size: [f.w, f.h, f.d], spread: [0, 0, 0], axes: ['-x', '-y', '+z'], checked: 'Drawer Assembly p8, step 11' }
+    // is the top (Instructions Manual pp30–31), and the +z end is open.
+    if (/\bmodule\b/.test(file)) return { center: sitting(cx, f.y0, 0, [f.w, f.h, f.d]), size: [f.w, f.h, f.d], spread: [0, 0, 0], axes: ['-x', '-y', '+z'], checked: 'Instructions Manual p31, step 11' }
     if (/\bbox\b/.test(file)) {
       const h = half(file)
       const d = h === 0 ? f.d - 2.3 : (f.d - 2.3) / 2
       const z = front - (h === -1 ? (f.d - 2.3) * 0.75 : h === 1 ? d / 2 : d / 2)
       if (unit.width === 'XL') {
-        // XL Boxes are open at the back (a Back Panel closes them) and print standing on end, turned on the bed:
-        // the front wall with the key notch down (the file's −z) and the floor on the file's +x once squared up.
-        // A split XL7 Box's Part 2 stands on its closed back wall instead, floor on −x (measured; inferred turn).
-        const axes: Axes = h === -1 ? ['-y', '+x', '+z'] : ['-y', '-x', '-z']
+        // XL3–XL5 Boxes are open at the back (a Back Panel closes them) and print standing on end, turned on the
+        // bed: the front wall with the key notch down (the file's −z) and the floor on the file's +x once squared up.
+        // The split XL6/XL7 halves (v3) lie square, each with its seam on the file's +z (where the connectors go):
+        // Part 1's floor on +y, Part 2's on −y (measured). Which half is the front is inferred.
+        const axes: Axes = h === 0 ? ['-y', '-x', '-z'] : h === 1 ? ['+x', '-y', '-z'] : ['+x', '+y', '+z']
         return { center: sitting(cx, boxBottom, z, [boxW, boxH, d]), size: [boxW, boxH, d], spread: add(boxSpread, [0, 0, h * 15]), axes }
       }
       // Printed open side up; the end with the facade's two bolt holes and the lock notch is the file's +y.
-      return { center: sitting(cx, boxBottom, z, [boxW, boxH, d]), size: [boxW, boxH, d], spread: add(boxSpread, [0, 0, h * 15]), axes: ['-x', '+z', '+y'], checked: 'Drawer Assembly p6, step 8' }
+      return { center: sitting(cx, boxBottom, z, [boxW, boxH, d]), size: [boxW, boxH, d], spread: add(boxSpread, [0, 0, h * 15]), axes: ['-x', '+z', '+y'], checked: 'Instructions Manual p29, step 8' }
     }
     if (/back panel/.test(file)) {
       return { center: sitting(cx, boxBottom, front - f.d + 4, [boxW, boxH, 3]), size: [boxW, boxH, 3], spread: add(boxSpread, [0, 0, -30]), axes: rankAxes([sx, sy, sz]) }
@@ -354,42 +355,42 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
       return { center: sitting(cx, boxBottom + 2, z, size), size, spread: add(boxSpread, [0, boxH + 25, 0]), axes: along(0, 2, 1) }
     }
     // Facades lie face up (+z), upside down: seen from the front, the label recess is on the left and the cap's
-    // hole on the right (Drawer Assembly p6, step 8). The key, label and caps are on the bottom floor whatever the
+    // hole on the right (Instructions Manual p29, step 8). The key, label and caps are on the bottom floor whatever the
     // height, 23.5 mm up from the Facade's bottom (measured on S1F, S2F and S4F; the user).
     const facadeT = 10
     const lowY = f.y0 + f.h / FLOORS[unit.height] / 2
     if (/facade cap/.test(file)) {
       // Caps fill the bolt holes the label doesn't cover: on an S the one right of the key; wider Facades have
       // four bolts, so one left of the key and two right of it, the outer one this far from the middle (measured
-      // on the M1F, L1F and XL facades; three caps as on Instructions Manual p18's M drawer). A 2F or 4F Facade
+      // on the M1F, L1F and XL facades; three caps as on Instructions Manual p19's M drawer). A 2F or 4F Facade
       // has two more holes on its top floor, each capped (the user): the inner pair on an S, the outer pair on
       // the wider ones (measured on S2F, M2F, L2F and L4F).
       const outer = OUTER_BOLT[unit.width]
       const bottom = outer === undefined ? [51] : [51, -51, outer]
       const topY = f.y0 + f.h - f.h / FLOORS[unit.height] / 2
       const at: [number, number] = n < bottom.length ? [bottom[n], lowY] : [sideOf(n - bottom.length) * (outer ?? 51), topY]
-      return { ...small(path, [cx + at[0], at[1], front + facadeT], add(boxSpread, [0, 0, 80]), measure), checked: 'Drawer Assembly p6, step 8; Instructions Manual p18; the user' }
+      return { ...small(path, [cx + at[0], at[1], front + facadeT], add(boxSpread, [0, 0, 80]), measure), checked: 'Instructions Manual p29, step 8; Instructions Manual p19; the user' }
     }
     if (/\/facades\/|xl facade/i.test(path)) {
-      return { center: [cx, f.y0 + f.h / 2, front + sz / 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 40]), axes: ['-x', '-y', '+z'], checked: 'Drawer Assembly p6, step 8' }
+      return { center: [cx, f.y0 + f.h / 2, front + sz / 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 40]), axes: ['-x', '-y', '+z'], checked: 'Instructions Manual p29, step 8' }
     }
-    // The label slides into the recess on the left, its printed face (the file's +z) out (Drawer Assembly p5–6),
+    // The label slides into the recess on the left, its printed face (the file's +z) out (Instructions Manual p28–29),
     // half-turned so its rounded end faces the key (the user).
     if (/^label$/.test(file)) {
       // The recess is 2 mm deep, as thick as the label, so it sits flush with the face, its middle 25.9 mm in from
       // the Facade's left end on every width (measured on the S1F, M1F, L1F and XL facades).
-      return { ...flat(path, [cx - (f.w / 2 - 25.9), lowY, front + facadeT - 1], add(boxSpread, [0, 0, 70]), measure), axes: ['-x', '-y', '+z'], checked: 'Drawer Assembly pp5–6' }
+      return { ...flat(path, [cx - (f.w / 2 - 25.9), lowY, front + facadeT - 1], add(boxSpread, [0, 0, 70]), measure), axes: ['-x', '-y', '+z'], checked: 'Instructions Manual pp28–29' }
     }
     // The key goes in from the back of the Facade, its knob (the file's +z) through to the front and its gear
-    // behind; the cap presses onto the knob, open side (its +z) inward (Drawer Assembly p1). Both are half-turned
+    // behind; the cap presses onto the knob, open side (its +z) inward (Instructions Manual p24). Both are half-turned
     // so the pin holes are on the right (the user, against p1 and p6). The knob stands about 15 mm proud.
     const faceZ = front + facadeT
     const midY = lowY
     if (/^key cap/.test(file)) {
-      return { center: [cx, midY, faceZ + 15 - sz / 2 + 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 110]), axes: ['-x', '+y', '-z'], checked: 'Drawer Assembly p1, step 2' }
+      return { center: [cx, midY, faceZ + 15 - sz / 2 + 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 110]), axes: ['-x', '+y', '-z'], checked: 'Instructions Manual p24, step 2' }
     }
     if (/^key/.test(file)) {
-      return { center: [cx, midY, faceZ + 15 - sz / 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 85]), axes: ['-x', '-y', '+z'], checked: 'Drawer Assembly p1, step 1' }
+      return { center: [cx, midY, faceZ + 15 - sz / 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, 85]), axes: ['-x', '-y', '+z'], checked: 'Instructions Manual p24, step 1' }
     }
     if (/hidden key/.test(file)) {
       // Not shown in the manual's pictures: taken to sit like the normal key (inferred).
@@ -397,14 +398,14 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
       return { center: [cx, midY, faceZ + (part2 ? 4 : 10) - sz / 2], size: [sx, sy, sz], spread: add(boxSpread, [0, 0, part2 ? 110 : 85]), axes: STORED }
     }
     // The latch clips into the pocket under the Module, 10–66 mm from its back whatever the depth: arms across,
-    // stem front to back with its ring at the back (Drawer Assembly p8, step 12). S and M Modules have one pocket in
+    // stem front to back with its ring at the back (Instructions Manual p31, step 12). S and M Modules have one pocket in
     // the middle; L and XL have two, a quarter of the width either side of it (measured on L4, L4² and XL4).
     if (/latch/.test(file)) {
       const size: Vec3 = [sx, sz, sy]
       const x = TWO_LATCHES.has(unit.width) ? cx + sideOf(n) * (f.w / 4) : cx
-      return { center: [x, f.y0 + 1, -f.d / 2 + 38], size, spread: [0, -40, 0], axes: ['+x', '-z', '+y'], checked: 'Drawer Assembly p8, step 12' }
+      return { center: [x, f.y0 + 1, -f.d / 2 + 38], size, spread: [0, -40, 0], axes: ['+x', '-z', '+y'], checked: 'Instructions Manual p31, step 12' }
     }
-    // The springs lie flat on the back of the Facade, one each side of the key's gear (Drawer Assembly p2). The
+    // The springs lie flat on the back of the Facade, one each side of the key's gear (Instructions Manual p25). The
     // file holds both, one above the other, so each is placed as its own piece: flat side (the file's −z, printed
     // on the bed) away from the Facade ("flat side up"), and the end with the file's +x outward, toward the
     // Facade's bolt posts (the user).
@@ -412,12 +413,12 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
       const size: Vec3 = [sx, sy / 2, sz]
       const spring = (side: 1 | -1): Placement => ({
         center: [cx + side * 38, midY, front - sz / 2], size, spread: add(boxSpread, [side * 15, 0, 20]),
-        axes: side > 0 ? ['+x', '+y', '+z'] : ['-x', '-y', '+z'], checked: 'Drawer Assembly p2, step 3',
+        axes: side > 0 ? ['+x', '+y', '+z'] : ['-x', '-y', '+z'], checked: 'Instructions Manual p25, step 3',
       })
       return [spring(1), spring(-1)]
     }
     // Runners ride in the channel low on each side of the Box, centred on its first floor: the slide in the Box's
-    // channel, the guide over it (Drawer Assembly pp4 and 7). Box, slides and guides go into the Module together,
+    // channel, the guide over it (Instructions Manual pp27 and 30). Box, slides and guides go into the Module together,
     // so they come apart together.
     const runnerY = boxBottom + 37.5 / 2
     if (/runner guide/.test(file)) {
@@ -427,11 +428,11 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
       const x = cx + sideOf(n) * (f.w / 2 - 2 - sz / 2)
       return {
         center: [x, runnerY, front - sy / 2 - 1], size, spread: add(boxSpread, [sideOf(n) * 45, 0, 0]),
-        axes: sideOf(n) < 0 ? ['+z', '+x', '+y'] : ['-z', '-x', '+y'], checked: 'Drawer Assembly p7, step 9',
+        axes: sideOf(n) < 0 ? ['+z', '+x', '+y'] : ['-z', '-x', '+y'], checked: 'Instructions Manual p30, step 9',
       }
     }
     if (/runner slide/.test(file)) {
-      // The slide's notched end (the file's −y end) is at the back (the user, against Drawer Assembly p4).
+      // The slide's notched end (the file's −y end) is at the back (the user, against Instructions Manual p27).
       const size: Vec3 = [sz, sx, sy]
       // XL slides are wedges, thickening toward the back by about 2° (12.5 mm at the front, up to 22.8 mm at the
       // back on x7; measured), so their flat outer face is set by the thin front end, not the full thickness
@@ -440,27 +441,27 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
       const x = cx + sideOf(n) * (boxW / 2 + thick - sz / 2)
       return {
         center: [x, runnerY, front - sy / 2 - 6], size, spread: add(boxSpread, [sideOf(n) * 22, 0, 0]),
-        axes: sideOf(n) < 0 ? ['+z', '+x', '+y'] : ['-z', '-x', '+y'], checked: 'Drawer Assembly p4, step 6',
+        axes: sideOf(n) < 0 ? ['+z', '+x', '+y'] : ['-z', '-x', '+y'], checked: 'Instructions Manual p27, step 6',
       }
     }
     if (/runner stopper/.test(file)) {
-      // Pushed into the slot in each side of the Module once the Box is in (Drawer Assembly p8). The slot's centre
+      // Pushed into the slot in each side of the Module once the Box is in (Instructions Manual p31). The slot's centre
       // is 28.5 mm in front of the Module's middle at every depth and width (measured on S3–S7, M5, L4, XL4 and XL7).
       // Taller Modules have a slot per floor; a single Box's stoppers are taken to use the lowest, level with its
       // runners (inferred).
       // Its length (17.9 mm) runs front to back along the slot, with the file's middle-length side facing into
-      // the Module (the user, against Drawer Assembly p8). The right one is the left one turned round.
+      // the Module (the user, against Instructions Manual p31). The right one is the left one turned round.
       const st = measure(path)
       const [a, b, c] = ranked(st)
       const r = rankAxes(st)
       return {
         center: [cx + sideOf(n) * (f.w / 2 + 1), runnerY, 28.5], size: [b, c, a], spread: [sideOf(n) * 45, 0, 0],
-        axes: sideOf(n) < 0 ? [r[1], neg(r[2]), r[0]] : [neg(r[1]), neg(r[2]), neg(r[0])], checked: 'Drawer Assembly p8, step 11',
+        axes: sideOf(n) < 0 ? [r[1], neg(r[2]), r[0]] : [neg(r[1]), neg(r[2]), neg(r[0])], checked: 'Instructions Manual p31, step 11',
       }
     }
     if (/rails/.test(file)) {
       // Geared rails run side to side in the Box's front notch, behind the Facade, one under and one over the key's
-      // gear: teeth toward the gear (Drawer Assembly p4, step 5). Each goes in from a side, plain end first, so the
+      // gear: teeth toward the gear (Instructions Manual p27, step 5). Each goes in from a side, plain end first, so the
       // plain ends sit inside the Box pointing opposite ways and nothing sticks out past its sides (the user). The
       // file holds the pair; they differ only in their end detail, so they're spaced by the 4.8 mm bar.
       const gearR = 16
@@ -470,14 +471,14 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
         return {
           center: [cx + (under ? -5 : 5), midY + (under ? -1 : 1) * (gearR + bar / 2), front - sz / 2], size: [sx, sy / 2, sz],
           spread: add(boxSpread, [0, under ? -15 : 15, 0]),
-          axes: under ? ['+x', '+y', '+z'] : ['-x', '-y', '+z'], checked: 'Drawer Assembly p4, step 5',
+          axes: under ? ['+x', '+y', '+z'] : ['-x', '-y', '+z'], checked: 'Instructions Manual p27, step 5',
         }
       }
       return [rail(0), rail(1)]
     }
   } else {
     // Sustainers: a Module open at the top, a lid (the Roof file) hinged at its back, a Facade on the front, hinges
-    // at the back and locks at the front (Instructions Manual pp12 and 17; there's no assembly manual for them, so
+    // at the back and locks at the front (Instructions Manual pp13 and 18; there's no assembly manual for them, so
     // the turns below are read from the files and those two pictures, inferred).
     // The Module is stored like a drawer's: upside down, its closed back wall on the file's −z, open front on +z.
     // Module heights are the same at every width and depth (measured on S3, M5 and L4). Like a drawer's, the Module
@@ -554,7 +555,7 @@ function unitPart(path: string, f: Frame, n: number, unit: EditorStackedUnit, me
     }
     if (/rods/.test(file)) {
       // One pin through each hinge's bore from the outside, its head beyond the knuckle's outer end
-      // (Instructions Manual pp12 and 17), standing 4 mm out from it (the user). The pin is an 8 mm shaft printed
+      // (Instructions Manual pp13 and 18), standing 4 mm out from it (the user). The pin is an 8 mm shaft printed
       // flat side down, so its axis is 2.5 mm off the middle of its box. It slopes about 4°, its inner end lower than
       // its head, and is lowered so the head stays on the bore line (the user).
       const rod = (piece: 0 | 1): Placement => {
@@ -651,7 +652,7 @@ function towerGroup(path: string): TowerGroup {
 }
 
 /** Where one copy of a Tower part goes. */
-function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number, measure: (p: string) => Vec3, catalog: Catalog): Placement {
+function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number, measure: (p: string) => Vec3, catalog: Catalog): Placement | Placement[] {
   const file = name(path)
   const top = f.y0 + f.h
   const cx = f.x0 + f.w / 2
@@ -685,15 +686,18 @@ function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number
     // Roofs stand on end on the bed, turned: once squared up, the face every roof shares (a skirt 5–8 mm proud,
     // fitting over the Module) is the file's −x, so that's the underside; the top (+x) is what differs: a grid, a
     // bowl, a flat table. The file's +z end, with a little more detail, is taken to be the front (inferred).
+    // The v3 S3 Grid Roof stands square instead, its skirt on the file's +y and the grid on −y (measured).
     const t = thick(path)
-    return { center: sitting(cx, top, 0, [f.w, t, f.d]), size: [f.w, t, f.d], spread: [0, 0, 0], axes: ['-y', '+x', '+z'] }
+    const [rx, ry] = measure(path)
+    const square = ry < rx * 0.5
+    return { center: sitting(cx, top, 0, [f.w, t, f.d]), size: [f.w, t, f.d], spread: [0, 0, 0], axes: square ? ['-x', '-y', '+z'] : ['-y', '+x', '+z'] }
   }
   // The Base stands on end on the bed. S and M Bases stand square, their top (clips 5 mm proud, like a Module's top)
   // on the file's −y and the flat underside on +y; L and XL ones are turned, like the roofs, top on +x once squared
   // up (measured on S4, L4 and XL4). It's as deep as a Module plus its
   // Facade (198.1 on L4), from the Module's back to the Facade's front, and its top surface meets the bottom
-  // Module's body (0.5 mm above the floor line), the clips and the Module's feet interlocking (Modifications
-  // pp2–6; measured). The rod hole runs side to side 30 mm in from the back and 20 mm above the underside.
+  // Module's body (0.5 mm above the floor line), the clips and the Module's feet interlocking (Instructions
+  // Manual pp40–44; measured). The rod hole runs side to side 30 mm in from the back and 20 mm above the underside.
   const baseT = 52.2
   const baseTop = 0.5 + 5
   const baseBottom = baseTop - baseT
@@ -718,7 +722,7 @@ function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number
   }
   if (/feet/.test(file)) {
     // A bar across the underside, bolted up through the Base with M6 × 90 mm bolts: with wheels, one at the front;
-    // without, one at each end (Modifications p6). Its 60.5 mm puts the floor level with the wheels' bottoms.
+    // without, one at each end (Instructions Manual p44). Its 60.5 mm puts the floor level with the wheels' bottoms.
     const [sx, sy, sz] = measure(path)
     // The front foot's bolt holes (30 mm from its front edge, ±104 mm across) meet the Base's pair 42 mm in from its
     // front (measured on L4). The Base has no such holes at the back, so a back foot there is a guess.
@@ -731,7 +735,7 @@ function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number
   }
   if (/disk|bushing|tyre|cover/.test(file)) {
     // A wheel each side on the rod at the back: the bushing on the rod against the Base, the disk on it, the TPU
-    // tyre round the disk and the cover bolted on outside (Modifications pp2–6). Each round part's axis (its file
+    // tyre round the disk and the cover bolted on outside (Instructions Manual pp40–44). Each round part's axis (its file
     // z) runs along the rod; the right wheel is the left one turned round (inferred faces).
     const [, , sz] = measure(path)
     const side = sideOf(n)
@@ -750,7 +754,7 @@ function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number
   const rodZ = backboneOut + 16
   if (/stationary handle/.test(file)) {
     // Stored as seen from behind, its feet (the file's +z) bolted to the back of a backbone piece from inside, the
-    // grip out behind (Modifications p12); its height is set once the backbone pieces are placed.
+    // grip out behind (Instructions Manual p50); its height is set once the backbone pieces are placed.
     const [sx, sy, sz] = measure(path)
     return { center: [cx, top - sy / 2, backboneOut - sz / 2], size: [sx, sy, sz], spread: [0, 40, -80], axes: STORED, checked: BACK_CHECK }
   }
@@ -769,11 +773,38 @@ function towerPart(path: string, f: Frame, n: number, qty: number, roofT: number
     const s = measure(path)
     return { ...small(path, [cx + sideOf(n) * 105.3, lockY, -f.d / 2 - lockT - (part2 ? 20 : 5)], [sideOf(n) * 20, 30, -130], measure), size: ranked(s) }
   }
-  if (/pull-out handle/.test(file)) {
-    // On top of the telescoping rods, pushed down onto the lock (Modifications p14): stored as seen from behind,
-    // turned a quarter-turn forward so its 61.5 mm stands up (the user).
+  // The v3 pull-out handle (Instructions Manual p52) sits on top of the telescoping rods, above the lock. Its poses
+  // are inferred from the picture and the part sizes, not yet checked.
+  const handleBase = lockY + 47 / 2
+  const handleOut: Vec3 = [0, 120, -60]
+  if (/pull-out handle top covers/.test(file)) {
+    // One file holds both top covers, one capping each rod at the top of the L/XL bar.
     const [sx, sy, sz] = measure(path)
-    return { center: [cx, lockY + 47 / 2 + sz / 2, rodZ], size: [sx, sz, sy], spread: [0, 120, -60], axes: ['+x', '-z', '+y'], checked: BACK_CHECK }
+    const bar = 47
+    return [0, 1].map((piece): Placement => ({
+      center: [cx + (piece === 0 ? -1 : 1) * 122.8, handleBase + bar + sz / 2, rodZ], size: [sx, sz, sy / 2],
+      spread: add(handleOut, [0, 25, 0]), axes: ['+x', '+z', '-y'],
+    }))
+  }
+  if (/pull-out handle front cover/.test(file)) {
+    // Over the bolts at each end of the L/XL bar, on its outer face.
+    const [sx, sy, sz] = measure(path)
+    return { center: [cx + sideOf(n) * 122.8, handleBase + 47 / 2, rodZ - 34.5 / 2 - sz / 2], size: [sx, sy, sz], spread: add(handleOut, [0, 0, -30]), axes: ['+x', '+y', '-z'] }
+  }
+  if (/pull-out handle part 2/.test(file)) {
+    // The S/M plate, bolted across the grip's foot on its outer face, holding the rods.
+    const [sx, sy, sz] = measure(path)
+    return { center: [cx, handleBase + sy / 2, rodZ - 37.1 / 2 - sz / 2], size: [sx, sy, sz], spread: add(handleOut, [0, 0, -30]), axes: ['+x', '+y', '-z'] }
+  }
+  if (/pull-out handle part 1/.test(file)) {
+    // The S/M grip: a loop stored flat, standing up with its opening facing front to back.
+    const [sx, sy, sz] = measure(path)
+    return { center: [cx, handleBase + sy / 2, rodZ], size: [sx, sy, sz], spread: handleOut, axes: ['+x', '+y', '+z'] }
+  }
+  if (/pull-out handle/.test(file)) {
+    // The L/XL bar, stored upright: its 47 mm stands up, the rods entering from below.
+    const [sx, sy, sz] = measure(path)
+    return { center: [cx, handleBase + sz / 2, rodZ], size: [sx, sz, sy], spread: handleOut, axes: ['+x', '+z', '-y'] }
   }
   return loose(path, [cx, top, 0], measure)
 }

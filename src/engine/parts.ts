@@ -14,7 +14,7 @@ export interface Flag {
   /** `warning`: something about the layout itself worth checking, not a doubt about the manuals. */
   readonly kind: 'inferred' | 'conflict' | 'warning'
   readonly note: string
-  /** Manual and page, or the evidence used, e.g. "Drawer Assembly p2". */
+  /** Manual and page, or the evidence used, e.g. "Instructions Manual p25". */
   readonly source: string
 }
 
@@ -25,7 +25,7 @@ export interface PartLine {
   readonly role: ColourRole
   /** The colour these copies are painted (upper-case hex), when not their Colour role's (issue #7). */
   readonly colour?: string
-  /** Where the part and its count come from, e.g. "Drawer Assembly pp1–8". */
+  /** Where the part and its count come from, e.g. "Instructions Manual pp24–31". */
   readonly source: string
   readonly flags: readonly Flag[]
 }
@@ -45,15 +45,15 @@ interface Want {
 }
 
 const SOURCES = {
-  drawer: 'Drawer Assembly pp1–8; Instructions Manual p11',
-  sustainer: 'Instructions Manual p12 and p17',
-  roof: 'Instructions Manual p10 and p18',
-  bottom: 'Modifications pp2–6 and p17',
-  backbone: 'Modifications pp7–11',
-  stationaryHandle: 'Modifications p12',
-  pullOutHandle: 'Modifications pp13–14; Instructions Manual p13',
-  pegboard: 'Modifications p15',
-  wallMount: 'Mounting Instructions pp1–9',
+  drawer: 'Instructions Manual pp24–31; p12',
+  sustainer: 'Instructions Manual p13 and p18',
+  roof: 'Instructions Manual p11 and p19',
+  bottom: 'Instructions Manual pp40–44 and p55',
+  backbone: 'Instructions Manual pp45–49',
+  stationaryHandle: 'Instructions Manual p50',
+  pullOutHandle: 'Instructions Manual pp51–52 and p14',
+  pegboard: 'Instructions Manual p53',
+  wallMount: 'Instructions Manual pp56–64',
 }
 const from = (source: string, wants: Want[]): Want[] => wants.map((w) => ({ ...w, source: w.source ?? source }))
 
@@ -80,7 +80,7 @@ export function partsForTower(tower: Tower, options: PartsOptions): PartLine[] {
   return combine(wants.map((w) => ({ ...w, path: resolver.get(w.tidyPath) })))
 }
 
-/** Units side by side in a Row must add up to the Tower's Width (Instructions Manual p8). */
+/** Units side by side in a Row must add up to the Tower's Width (Instructions Manual p9). */
 const ROW_FILLS: Record<Width, readonly string[]> = {
   S: ['S'],
   M: ['M'],
@@ -137,7 +137,7 @@ export function topHandleCount(tower: Pick<Tower, 'width' | 'roof' | 'topHandles
   return Math.max(0, Math.min(tower.topHandles ?? 1, maxTopHandles(tower.width)))
 }
 
-// Instructions Manual p10 (five roof types) and p18 (top handle on the grid roof).
+// Instructions Manual p11 (five roof types) and p18 (top handle on the grid roof).
 function roofParts(tower: Tower, resolver: Resolver): Want[] {
   const { width: w, depth, roof } = tower
   if (roof === 'none') return []
@@ -147,9 +147,10 @@ function roofParts(tower: Tower, resolver: Resolver): Want[] {
     const handles = topHandleCount(tower)
     if (handles > 0) {
       wants.push({
-        tidyPath: `${UNIVERSAL}/top handle.stl`, qty: handles, role: 'secondary',
+        // A taller Top Handle was added in v3 (Instructions Manual p2, Updates & Fixes 9).
+        tidyPath: `${UNIVERSAL}/${tower.tallTopHandle ? 'top handle taller' : 'top handle'}.stl`, qty: handles, role: 'secondary',
         flags: handles > 1
-          ? [{ kind: 'inferred', note: `${handles} top handles on one roof: the manual only shows one, but the handle bolts through the grid anywhere.`, source: 'Instructions Manual p18' }]
+          ? [{ kind: 'inferred', note: `${handles} top handles on one roof: the manual only shows one, but the handle bolts through the grid anywhere.`, source: 'Instructions Manual p19' }]
           : undefined,
       })
     }
@@ -168,17 +169,9 @@ function roofParts(tower: Tower, resolver: Resolver): Want[] {
       flags: [{ kind: 'inferred', note: 'Print one of the two inserts mirrored: the other side\'s slot is a mirror image.', source: 'the user' }],
     },
   ]
-  const cut = `${dir}/${w}${depth} heavyweight roof cut.stl`
-  if (resolver.find(cut)) {
-    return [{
-      tidyPath: cut, qty: 1, role: 'body',
-      flags: [{
-        kind: 'inferred',
-        note: `The full ${w} heavyweight roof fits no Bambu printer; using the undocumented "Cut" version instead.`,
-        source: 'Part measurements; no manual mentions "Cut"',
-      }],
-    }, ...extras]
-  }
+  // XL heavyweight roofs come cut to fit printer plates (Instructions Manual p2, Updates & Fixes 13).
+  const cut = `${dir}/${w}${depth} heavyweight roof (cut to fit on a plate).stl`
+  if (resolver.find(cut)) return [{ tidyPath: cut, qty: 1, role: 'body', source: 'Instructions Manual p2 (Updates & Fixes 13)' }, ...extras]
   const full = `${dir}/${w}${depth} heavyweight roof.stl`
   if (!resolver.find(full)) throw new UnavailableError(`There is no heavyweight roof for ${w} towers`)
   return [{ tidyPath: full, qty: 1, role: 'body' }, ...extras]
@@ -186,7 +179,7 @@ function roofParts(tower: Tower, resolver: Resolver): Want[] {
 
 const MODS = 'modifications'
 
-// Modifications manual pp2–6 (base, wheels and foot) and p17 (casters).
+// Instructions Manual pp40–44 (base, wheels and foot) and p17 (casters).
 function bottomParts(tower: Tower, ctx: Ctx): Want[] {
   const { width: w, depth, bottom } = tower
   if (bottom === 'none') return []
@@ -204,14 +197,14 @@ function bottomParts(tower: Tower, ctx: Ctx): Want[] {
       flags: [{
         kind: 'inferred',
         note: 'Wheeled towers use one foot opposite the wheels; a tower on feet alone is assumed to need two. The base has bolt holes for a foot only at the front, though, so the back one has nothing to bolt to.',
-        source: 'Modifications p6; the base files (L4 measured)',
+        source: 'Instructions Manual p44; the base files (L4 measured)',
       }],
     }]
   }
   const perWheel: Flag = {
     kind: 'inferred',
     note: 'One disk, bushing, tyre and cover per wheel, two wheels per base, counted from the illustrations.',
-    source: 'Modifications pp2–6',
+    source: 'Instructions Manual pp40–44',
   }
   return [
     ...base,
@@ -221,7 +214,7 @@ function bottomParts(tower: Tower, ctx: Ctx): Want[] {
     { tidyPath: `${MODS}/wheels/cover.stl`, qty: 2, role: 'body', flags: [perWheel] },
     {
       tidyPath: `${MODS}/wheels/jig.stl`, qty: 1, role: 'body',
-      flags: [{ kind: 'inferred', note: 'A tool for pressing in the bushings; one is enough.', source: 'Modifications p3' }],
+      flags: [{ kind: 'inferred', note: 'A tool for pressing in the bushings; one is enough.', source: 'Instructions Manual p41' }],
     },
     { tidyPath: foot, qty: 1, role: 'body' },
   ]
@@ -240,7 +233,7 @@ export function backPieces(width: Width, floors: number): { height: '1f' | '2f';
 const BACK_PIECES_FLAG: Flag = {
   kind: 'inferred',
   note: 'Each Row is covered by 2F pieces plus a 1F piece for an odd height (two 2F for a 4F Row); no manual gives the count.',
-  source: 'Modifications pp7–11; piece sizes',
+  source: 'Instructions Manual pp45–49; piece sizes',
 }
 
 /**
@@ -251,7 +244,7 @@ export function towerBackPieces(tower: Pick<Tower, 'width' | 'rows' | 'pullOutHa
   return tower.rows.map((row, i) => backPieces(tower.width, rowFloors(row) - (tower.pullOutHandle && i === tower.rows.length - 1 ? 1 : 0)))
 }
 
-// Modifications pp7–11: backbones bolt down the back, bridging neighbouring modules.
+// Instructions Manual pp45–49: backbones bolt down the back, bridging neighbouring modules.
 function backboneParts(tower: Tower): Want[] {
   if (tower.backbone === 'none') return []
   const prefix = tower.backbone === 'universal' ? 'universal ' : tower.width.toLowerCase()
@@ -272,23 +265,42 @@ function backAttachmentParts(tower: Tower): Want[] {
     const lock: Want[] = universal
       ? [{
         tidyPath: `${MODS}/backbone/universal pull-out handle lock.stl`, qty: 2, role: 'body',
-        flags: [{ kind: 'inferred', note: 'The universal lock is narrow (89 mm) and holds one rod, so two are assumed, one per rod.', source: 'Modifications pp13–14; Universal Pull-out Handle Lock size' }],
+        flags: [{ kind: 'inferred', note: 'The universal lock is narrow (89 mm) and holds one rod, so two are assumed, one per rod.', source: 'Instructions Manual pp51–52; Universal Pull-out Handle Lock size' }],
       }]
       : [
         { tidyPath: `${MODS}/backbone/${w} pull-out handle lock.stl`, qty: 1, role: 'body' },
         ...(w === 's' ? [{ tidyPath: `${MODS}/backbone/s pull-out handle lock part 2.stl`, qty: 1, role: 'body' as const }] : []),
       ]
+    // The v3 handle (Instructions Manual p2, Updates & Fixes 15; p52): S and M as a grip (Part 1) and a plate
+    // (Part 2) holding the rods; L and XL as one bar with a front cover over the bolts at each end and a top cover
+    // on each rod. L and XL come with and without heat inserts; the manual uses heat inserts on every size (p52).
+    const handle: Want[] = w === 's' || w === 'm'
+      ? [
+        { tidyPath: `${MODS}/pull-out handle/${w} pull-out handle part 1.stl`, qty: 1, role: 'secondary' },
+        { tidyPath: `${MODS}/pull-out handle/${w} pull-out handle part 2.stl`, qty: 1, role: 'body' },
+      ]
+      : [
+        {
+          tidyPath: `${MODS}/pull-out handle/${w} pull-out handle (with heat inserts).stl`, qty: 1, role: 'secondary',
+          flags: [{ kind: 'inferred', note: 'The "With Heat Inserts" version, as the manual uses heat inserts for every handle size; a "No Heat Inserts" version is also in the download.', source: 'Instructions Manual p52' }],
+        },
+        {
+          tidyPath: `${MODS}/pull-out handle/pull-out handle front cover.stl`, qty: 2, role: 'body',
+          flags: [{ kind: 'inferred', note: 'One front cover at each end of the bar, as drawn; the file holds one.', source: 'Instructions Manual p52; Front Cover file' }],
+        },
+        { tidyPath: `${MODS}/pull-out handle/pull-out handle top covers.stl`, qty: 1, role: 'body', source: 'Instructions Manual p52; the file holds both top covers' },
+      ]
     wants.push(...from(SOURCES.pullOutHandle, [
-      { tidyPath: `${MODS}/pull-out handle/${w} pull-out handle.stl`, qty: 1, role: 'secondary' },
+      ...handle,
       ...lock,
-      // Two knobs tighten the lock, one per rod (Modifications p13): a knob and its cap.
+      // Two knobs tighten the lock, one per rod (Instructions Manual p51): a knob and its cap.
       { tidyPath: `${MODS}/backbone/handle lock knob part 1.stl`, qty: 2, role: 'body' },
       { tidyPath: `${MODS}/backbone/handle lock knob part 2.stl`, qty: 2, role: 'secondary' },
     ]))
   }
   if (tower.pegboard) {
     const dir = `${MODS}/pegboard attachment/${tower.pegboard === 'skadis' ? 'ikea skadis' : 'ussa'} pegboard`
-    const flag: Flag = { kind: 'inferred', note: 'One pegboard board per backbone piece, matching its height (they come in the same 1F and 2F sizes).', source: 'Modifications p15; board sizes' }
+    const flag: Flag = { kind: 'inferred', note: 'One pegboard board per backbone piece, matching its height (they come in the same 1F and 2F sizes).', source: 'Instructions Manual p53; board sizes' }
     // The stationary handle bolts to the topmost backbone piece, which can't also carry a pegboard board, nor can a
     // pull-out handle's lock (the user).
     const pieces = towerBackPieces(tower).map((row) => row.map((p) => ({ ...p })))
@@ -299,7 +311,7 @@ function backAttachmentParts(tower: Tower): Want[] {
     }))))
   }
   if (tower.wallMount) {
-    const second: Flag = { kind: 'inferred', note: 'One second part on the wall for each wall mount; the manual shows them but gives no count.', source: 'Mounting Instructions pp6–9' }
+    const second: Flag = { kind: 'inferred', note: 'One second part on the wall for each wall mount; the manual shows them but gives no count.', source: 'Instructions Manual pp61–64' }
     for (const row of tower.rows) {
       for (const unit of unitsOf(row)) {
         wants.push(...from(SOURCES.wallMount, [
@@ -346,7 +358,7 @@ function wholeOrSplit(ctx: Ctx, dir: string, stem: string, connector: string, co
 const SUSTAINERS = 'sustainers'
 const SUSTAINER_UNIVERSAL = `${SUSTAINERS}/universal`
 
-// Instructions Manual p12 ("Sustainers Naming") and p17 (hardware illustration).
+// Instructions Manual p13 ("Sustainers Naming") and p17 (hardware illustration).
 function sustainerParts(unit: SustainerUnit, depth: number, height: string, ctx: Ctx): Want[] {
   const w = unit.width
   const family = `${SUSTAINERS}/${w} families`
@@ -358,7 +370,7 @@ function sustainerParts(unit: SustainerUnit, depth: number, height: string, ctx:
   const fromPicture: Flag = {
     kind: 'inferred',
     note: 'Two hinges per module, counted from the illustration; not stated in text.',
-    source: 'Instructions Manual p17',
+    source: 'Instructions Manual p18',
   }
   // One lock on an S or M Facade (one lock recess, in the middle), two on L and XL (measured on the facade files;
   // the user).
@@ -374,32 +386,32 @@ function sustainerParts(unit: SustainerUnit, depth: number, height: string, ctx:
     },
     // Every hinge file holds both hinges (two mirror-image pieces), so one print. An S or M sustainer has a single
     // hinge top in the middle (the user); the L-XL file holds both of an L or XL's (measured on the files).
-    { tidyPath: `${SUSTAINER_UNIVERSAL}/hinges/${hinge}.stl`, qty: 1, role: 'body', flags: [fromPicture], source: 'Instructions Manual p17; the hinge files hold two pieces' },
+    { tidyPath: `${SUSTAINER_UNIVERSAL}/hinges/${hinge}.stl`, qty: 1, role: 'body', flags: [fromPicture], source: 'Instructions Manual p18; the hinge files hold two pieces' },
     {
       tidyPath: `${SUSTAINER_UNIVERSAL}/hinges/${small ? w : 'l-xl'} hinge top.stl`,
-      qty: 1, role: 'body', source: 'Instructions Manual p17; the user (one on S and M); the L-XL file holds two pieces',
+      qty: 1, role: 'body', source: 'Instructions Manual p18; the user (one on S and M); the L-XL file holds two pieces',
     },
     {
       tidyPath: `${SUSTAINER_UNIVERSAL}/rods/${small ? 's-m' : 'l-xl'} rods.stl`, qty: 1, role: 'body',
       flags: [{
         kind: 'inferred',
         note: 'The rods file is sized like a pair of hinge pins (about 27 mm across), so 1 print for both hinges.',
-        source: 'Instructions Manual p12; Rods.stl size',
+        source: 'Instructions Manual p13; Rods.stl size',
       }],
     },
-    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/lock holder.stl`, qty: locks, role: 'body', source: 'Instructions Manual p12; the facade files' },
-    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/lock inner part.stl`, qty: locks, role: 'body', source: 'Instructions Manual p12; the facade files' },
-    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/${lockOuter}.stl`, qty: locks, role: 'secondary', source: 'Instructions Manual p12; the facade files' },
+    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/lock holder.stl`, qty: locks, role: 'body', source: 'Instructions Manual p13; the facade files' },
+    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/lock inner part.stl`, qty: locks, role: 'body', source: 'Instructions Manual p13; the facade files' },
+    { tidyPath: `${SUSTAINER_UNIVERSAL}/locks/${lockOuter}.stl`, qty: locks, role: 'secondary', source: 'Instructions Manual p13; the facade files' },
     {
       tidyPath: `${SUSTAINER_UNIVERSAL}/locks/1 set of pins for 1 lock.stl`, qty: locks, role: 'body',
-      source: 'Instructions Manual p12; the facade files',
+      source: 'Instructions Manual p13; the facade files',
     },
     {
       tidyPath: `${SUSTAINER_UNIVERSAL}/label for sustainers.stl`, qty: 1, role: 'body',
       flags: [{
         kind: 'conflict',
         note: 'The naming page points at both "Label" and "Label for Sustainers" on sustainer facades; only "Label for Sustainers" is listed.',
-        source: 'Instructions Manual p12',
+        source: 'Instructions Manual p13',
       }],
     },
   ]
@@ -411,7 +423,7 @@ const UNIVERSAL = `${DRAWERS}/universal`
 /** Thrown when a Tower asks for something the Vault download doesn't contain. */
 export class UnavailableError extends Error {}
 
-// Drawer Assembly manual pp1–8; part names from Instructions Manual p11 ("Drawers Naming").
+// Instructions Manual pp24–31; part names from Instructions Manual p12 ("Drawers Naming").
 function drawerParts(unit: DrawerUnit, depth: number, height: Height, resolver: Resolver): Want[] {
   const w = unit.width
   const family = `${DRAWERS}/${w} families`
@@ -430,10 +442,15 @@ function drawerParts(unit: DrawerUnit, depth: number, height: Height, resolver: 
       // A Module holding several Boxes still has one set (the user).
       tidyPath: `${UNIVERSAL}/latch.stl`, qty: w === 'L' || w === 'XL' ? 2 : 1, role: 'body',
       ...(w === 'L' || w === 'XL' ? {
-        flags: [{ kind: 'inferred' as const, note: `${w} Modules have two latch pockets, so two latches; the manuals show only an S drawer.`, source: 'Drawer Assembly p8; the module files' }],
+        flags: [{ kind: 'inferred' as const, note: `${w} Modules have two latch pockets, so two latches; the manuals show only an S drawer.`, source: 'Instructions Manual p31; the module files' }],
       } : {}),
     },
     ...boxes.flatMap((box) => boxParts(unit, depth, box, label, resolver)),
+    ...(unit.boltCovers ? [{
+      tidyPath: `${UNIVERSAL}/grid dividers/box cover for bolts.stl`, qty: boxes.length, role: 'body' as const,
+      source: 'Instructions Manual p2 (Updates & Fixes 16)',
+      flags: [{ kind: 'inferred' as const, note: 'One per Box, over the two facade bolts inside its front (its two pegs sit about 51 mm apart). No manual page shows it fitted.', source: 'Box Cover for bolts file (measured)' }],
+    }] : []),
   ]
 }
 
@@ -464,27 +481,27 @@ function boxParts(unit: DrawerUnit, depth: number, height: Height, label: string
       flags: [{
         kind: 'inferred',
         note: 'A drawer needs 2 springs; the file is sized like a pair (47.5 × 75.6 mm), so 1 print.',
-        source: 'Drawer Assembly p2; Springs.stl size',
+        source: 'Instructions Manual p25; Springs.stl size',
       }],
     },
     {
       // Caps fill the bolt holes the label leaves open: one on an S Facade, three on the wider ones, which have four
-      // bolt holes along the bottom floor (Instructions Manual p18's M drawer; measured on the facade files). A 2F
+      // bolt holes along the bottom floor (Instructions Manual p19's M drawer; measured on the facade files). A 2F
       // or 4F Facade has two more on its top floor, also capped (the user).
       tidyPath: `${UNIVERSAL}/facade cap.stl`, qty: (w === 'S' ? 1 : 3) + (height === '1F' ? 0 : 2), role: 'body',
-      source: 'Drawer Assembly p6; Instructions Manual p18; the facade files',
+      source: 'Instructions Manual p29; p19; the facade files',
     },
     { tidyPath: `${UNIVERSAL}/label.stl`, qty: 1, role: 'body' },
     {
       tidyPath: xl
         ? `${UNIVERSAL}/runners/xl runners/x${depth} runner slide xl.stl`
-        : `${UNIVERSAL}/runners/x${depth} runner slide.stl`,
+        : `${UNIVERSAL}/runners/s-m-l runners/x${depth} runner slide.stl`,
       qty: 2, role: 'accent',
     },
     {
       tidyPath: xl
         ? `${UNIVERSAL}/runners/xl runners/x${depth} runner guide xl.stl`
-        : `${UNIVERSAL}/runners/x${depth} runner guide.stl`,
+        : `${UNIVERSAL}/runners/s-m-l runners/x${depth} runner guide.stl`,
       qty: 2, role: 'accent',
     },
     { tidyPath: `${UNIVERSAL}/runners/runner stopper.stl`, qty: 2, role: 'accent' },
@@ -492,9 +509,9 @@ function boxParts(unit: DrawerUnit, depth: number, height: Height, label: string
 
   if (unit.gearedRails) {
     wants.push({
-      // A top and a bottom rail per box (Drawer Assembly p4); every Rails file holds both, as two separate pieces
+      // A top and a bottom rail per box (Instructions Manual p27); every Rails file holds both, as two separate pieces
       // 6.2 and 4.8 mm wide, so one print makes the pair.
-      tidyPath: `${UNIVERSAL}/geared rails/${w} rails.stl`, qty: 1, role: 'body', source: 'Drawer Assembly p4; the Rails files hold two pieces',
+      tidyPath: `${UNIVERSAL}/geared rails/${w} rails.stl`, qty: 1, role: 'body', source: 'Instructions Manual p27; the Rails files hold two pieces',
     })
   }
 
@@ -502,7 +519,7 @@ function boxParts(unit: DrawerUnit, depth: number, height: Height, label: string
     const dir = `${sizeDir}/gridfinity baseplate`
     const whole = `${dir}/${w}${depth} baseplate.stl`
     if (resolver.find(whole)) {
-      wants.push({ tidyPath: whole, qty: 1, role: 'body', source: 'Instructions Manual p9 and p11' })
+      wants.push({ tidyPath: whole, qty: 1, role: 'body', source: 'Instructions Manual p10 and p12' })
     } else if (resolver.find(`${dir}/${w}${depth} baseplate part 1.stl`)) {
       wants.push(...splitOnly(dir, `${w}${depth} baseplate`, `${w}${depth} baseplate`))
     } else {
@@ -515,6 +532,10 @@ function boxParts(unit: DrawerUnit, depth: number, height: Height, label: string
 function drawerBox(unit: DrawerUnit, depth: number, h: string, resolver: Resolver): Want[] {
   const w = unit.width
   const dir = `${DRAWERS}/${w} families/${w}${depth}/boxes`
+  // S, M and L boxes come again as "Upd": thicker manual supports, holes removed (Instructions Manual p2, Updates &
+  // Fixes 12). The originals are still in the download; the updated ones are used (the user).
+  const updated = `${dir}/${w}${depth} box ${h} upd.stl`
+  if (resolver.find(updated)) return [{ tidyPath: updated, qty: 1, role: 'body', source: 'Instructions Manual p2 (Updates & Fixes 12); the user' }]
   const whole = `${dir}/${w}${depth} box ${h}.stl`
   if (resolver.find(whole)) {
     const wants: Want[] = [{ tidyPath: whole, qty: 1, role: 'body' }]
@@ -531,19 +552,29 @@ function drawerBox(unit: DrawerUnit, depth: number, h: string, resolver: Resolve
     }
     return wants
   }
-  return splitOnly(dir, `${w}${depth} box ${h}`, `${w}${depth} ${h} box`)
+  return [
+    ...splitOnly(dir, `${w}${depth} box ${h}`, `${w}${depth} ${h} box`, true),
+    {
+      tidyPath: `${UNIVERSAL}/runners/xl box connector short.stl`, qty: 3, role: 'body',
+      flags: [{
+        kind: 'inferred',
+        note: 'The split XL box halves have three connector pockets along the seam, so three connectors. No manual says whether they take the Short or the Tall XL Box Connector; Short assumed.',
+        source: 'Connector pockets in the XL6/XL7 Box Part 1 files (measured); no manual page',
+      }],
+    },
+  ]
 }
 
 /** Parts that only come split in two (XL6/XL7 boxes and baseplates): both halves, no Whole version. */
-function splitOnly(dir: string, stem: string, what: string): Want[] {
-  const flag: Flag = {
+function splitOnly(dir: string, stem: string, what: string, connected = false): Want[] {
+  const flags: Flag[] | undefined = connected ? undefined : [{
     kind: 'inferred',
     note: `The ${what} only comes as Part 1 + Part 2, with no connector file; assumed the halves join directly.`,
     source: 'File tree only',
-  }
+  }]
   return [
-    { tidyPath: `${dir}/${stem} part 1.stl`, qty: 1, role: 'body', flags: [flag] },
-    { tidyPath: `${dir}/${stem} part 2.stl`, qty: 1, role: 'body', flags: [flag] },
+    { tidyPath: `${dir}/${stem} part 1.stl`, qty: 1, role: 'body', flags },
+    { tidyPath: `${dir}/${stem} part 2.stl`, qty: 1, role: 'body', flags },
   ]
 }
 

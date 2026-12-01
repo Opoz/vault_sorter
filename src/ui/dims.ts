@@ -21,7 +21,7 @@ export const WHEEL_MM = 160
 export const TYRE_WIDTH_MM = 40.6
 /** Each Feet bar is 60 mm narrower than its tower (S 104.8, M 194, L 269.6, XL 358.8; measured). */
 export const FEET_INSET_MM = 60
-/** Casters are bought, so sizes vary; drawn small and dark as in the Modifications manual (Casters Mode). */
+/** Casters are bought, so sizes vary; drawn small and dark as in the Instructions Manual (p55, Casters Mode). */
 export const CASTER = { height: 48, plate: 34, fork: 22, wheel: 36 }
 
 /** How far below the base its feet, wheels or casters reach, so the tower can stand on the floor line. */
@@ -32,12 +32,13 @@ export const belowBaseMm = (bottom: 'none' | 'feet' | 'wheels' | 'casters') =>
  * drawn from USSA's renders, not measured.
  */
 /**
- * Pull-out handle as drawn from the front (Instructions Manual p13): the grip's measured width per tower width
- * and two M16 rods. How far it's drawn pulled out is a choice for the picture, not a measurement.
+ * Pull-out handle as drawn from the front (Instructions Manual p52): the grip's measured width and height per tower
+ * width (an S/M loop 126 mm tall, an L/XL bar 47 mm tall) and two M16 rods. How far it's drawn pulled out is a
+ * choice for the picture, not a measurement.
  */
 export const PULL_OUT = {
-  gripMm: { S: 112.8, M: 202, L: 277.6, XL: 366.8 } as Record<'S' | 'M' | 'L' | 'XL', number>,
-  gripHeightMm: 35,
+  gripMm: { S: 200, M: 289.2, L: 287.6, XL: 376.8 } as Record<'S' | 'M' | 'L' | 'XL', number>,
+  gripHeightMm: { S: 126, M: 126, L: 47, XL: 47 } as Record<'S' | 'M' | 'L' | 'XL', number>,
   rodMm: 16,
   extendedMm: 220,
 }
@@ -45,6 +46,8 @@ export const PULL_OUT = {
 /** Heavyweight Roof Handle, measured: a bar 156.5 mm long and 29.5 mm thick. */
 export const HEAVYWEIGHT_HANDLE_MM = { length: 156.5, thickness: 29.5 }
 export const HANDLE_MM = { length: 126, height: 51, top: 13, side: 22, bottom: 17, corner: 16 }
+/** The taller Top Handle (v3), measured 61 mm tall; drawn like the standard one, its grip opening 10 mm taller. */
+export const TALL_HANDLE_MM = { ...HANDLE_MM, height: 61 }
 export const FOOT_MM = 60.5
 
 export const rowHeightMm = (h: Height) => FLOORS[h] * FLOOR_PITCH_MM

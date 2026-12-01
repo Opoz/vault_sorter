@@ -43,7 +43,7 @@ Start the dev server first (`npm run dev`). Settings through the environment:
 | Variable | Does |
 |---|---|
 | `PLANNER_URL` | the planner's address (default `http://localhost:5173/`) |
-| `VAULT_DIR` | the Vault download (default `261021_VAULT_USSA_S` at the repo root) |
+| `VAULT_DIR` | the Vault download (default `Vault Archive_18.11.2026` at the repo root) |
 | `Q=High` | the Detail switch (`Low`, `Medium`, `High`) |
 | `DPR=2` | render at 2× resolution |
 | `NOSEL=1` | don't select the unit (so nothing is faded) |

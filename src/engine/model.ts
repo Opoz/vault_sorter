@@ -18,6 +18,11 @@ export interface DrawerUnit {
   readonly gearedRails: boolean
   readonly key: 'normal' | 'hidden'
   /**
+   * A Box Cover for bolts in each Box, over the facade bolt heads inside it (new in v3, Instructions Manual p2,
+   * Updates & Fixes 16; it ships with the grid dividers). Absent means none.
+   */
+  readonly boltCovers?: boolean
+  /**
    * The Boxes in the Module, bottom first, filling its Height (issue #16): a 4F Module can hold 2F + 1F + 1F, say,
    * in any order. Absent means one Box of the Module's own Height.
    */
@@ -101,15 +106,17 @@ export interface Tower {
   readonly roof: RoofType
   readonly bottom: Bottom
   readonly backbone: 'none' | 'matching' | 'universal'
-  /** A fixed handle on the backbone (Modifications p12). */
+  /** A fixed handle on the backbone (Instructions Manual p50). */
   readonly stationaryHandle?: boolean
-  /** A telescoping handle on two rods, locked to the backbone (Modifications pp13–14). */
+  /** A telescoping handle on two rods, locked to the backbone (Instructions Manual pp51–52). */
   readonly pullOutHandle?: boolean
-  /** Pegboard boards on the backbone, for IKEA Skadis or USSA pegboard accessories (Modifications p15). */
+  /** Pegboard boards on the backbone, for IKEA Skadis or USSA pegboard accessories (Instructions Manual p53). */
   readonly pegboard?: 'skadis' | 'ussa'
-  /** How many Top Handles sit on a grid roof (default 1, as in Instructions Manual p18). */
+  /** How many Top Handles sit on a grid roof (default 1, as in Instructions Manual p19). */
   readonly topHandles?: number
-  /** Hung on a wall by mounts on the back of each module (Mounting Instructions pp1–9). */
+  /** The taller Top Handle instead of the standard one (new in v3, Instructions Manual p2, Updates & Fixes 9). */
+  readonly tallTopHandle?: boolean
+  /** Hung on a wall by mounts on the back of each module (Instructions Manual pp56–64). */
   readonly wallMount?: boolean
 }
 

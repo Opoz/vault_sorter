@@ -19,13 +19,13 @@ const byFile = (lines: PartLine[]) =>
   Object.fromEntries(lines.map((l) => [l.path.split('/').pop(), l.qty]))
 
 describe('partsForTower', () => {
-  // Drawer Assembly manual, pages 1–8.
+  // Instructions Manual pp24–31 (Drawer Assembly).
   it('lists every part of a single drawer', () => {
     const t = tower({ width: 'S', depth: 3, rows: [{ height: '1F', units: [drawer('S')] }] })
 
     expect(byFile(partsForTower(t, opts))).toEqual({
       'S3 Module 1F.stl': 1,
-      'S3 Box 1F.stl': 1,
+      'S3 Box 1F Upd.stl': 1,
       'S1F (Turn On Supports).stl': 1,
       'Key (Turn On Supports).stl': 1,
       'Key Cap.stl': 1,
@@ -48,8 +48,8 @@ describe('partsForTower', () => {
     it('lists a full set of Box parts for each Box, and one Module and its latches', () => {
       expect(tall(['2F', '1F', '1F'])).toEqual({
         'L4 Module 4F.stl': 1,
-        'L4 Box 2F.stl': 1,
-        'L4 Box 1F.stl': 2,
+        'L4 Box 2F Upd.stl': 1,
+        'L4 Box 1F Upd.stl': 2,
         'L2F (Turn On Supports).stl': 1,
         'L1F (Turn On Supports).stl': 2,
         'Key (Turn On Supports).stl': 3,
@@ -88,14 +88,14 @@ describe('partsForTower', () => {
       expect(one(drawer('S', { baseplate: 'plain' }))['S3 Baseplate.stl']).toBe(1)
     })
 
-    // Drawer Assembly p4: "place top and bottom geared rails into a box". Each rails file holds both rails, two
+    // Instructions Manual p27: "place top and bottom geared rails into a box". Each rails file holds both rails, two
     // separate pieces (6.2 and 4.8 mm wide), so one print makes the pair.
     it('adds one print of the geared rails, which holds the top and bottom rail, when asked', () => {
       expect(one(drawer('M', { gearedRails: true }))['M Rails.stl']).toBe(1)
     })
 
     // The module files have one latch pocket on S and M, two on L and XL; the facades leave one bolt hole for a
-    // cap on S and three on the wider ones (Instructions Manual p18).
+    // cap on S and three on the wider ones (Instructions Manual p19).
     it('counts latches and facade caps by width', () => {
       const counts = (w: Unit['width']) => { const p = one(drawer(w)); return [p['Latch.stl'], p['Facade Cap.stl']] }
       expect(counts('S')).toEqual([1, 1])
@@ -132,7 +132,7 @@ describe('partsForTower', () => {
     const one = (unit: Unit, height: Height, depth: Tower['depth'] = 3, o = opts) =>
       byFile(partsForTower(tower({ width: unit.width, depth, rows: [{ height, units: [unit] }] }), o))
 
-    // Instructions Manual p12 ("Sustainers Naming") and p17 (two hinges per module); one lock on an S or M Facade,
+    // Instructions Manual p13 ("Sustainers Naming") and p17 (two hinges per module); one lock on an S or M Facade,
     // which has one lock recess (two on L and XL).
     it('lists every part of a single sustainer', () => {
       expect(one(sustainer('S'), '1F')).toEqual({
@@ -194,7 +194,7 @@ describe('partsForTower', () => {
     const parts = (t: Partial<Tower>) =>
       byFile(partsForTower(tower({ width: 'M', depth: 3, rows: rows('1F'), ...t }), opts))
 
-    // Instructions Manual p18: the top handle sits on the grid roof.
+    // Instructions Manual p19: the top handle sits on the grid roof.
     it('adds the roof, and the top handle for a grid roof', () => {
       const p = parts({ roof: 'grid' })
       expect(p['M3 Grid Roof.stl']).toBe(1)
@@ -217,15 +217,15 @@ describe('partsForTower', () => {
       expect(maxTopHandles('XL')).toBe(3)
     })
 
-    // The full XL heavyweight roof fits no Bambu printer; the undocumented "Cut" version does.
-    it('uses the "Cut" heavyweight roof for XL and marks the swap as inferred', () => {
+    // The full XL heavyweight roof fits no Bambu printer; v3 cuts it to fit (Instructions Manual p2, Updates & Fixes 13).
+    it('uses the heavyweight roof cut to fit on a plate for XL', () => {
       const lines = partsForTower(
         tower({ width: 'XL', depth: 3, roof: 'heavyweight', rows: [{ height: '1F', units: [drawer('XL')] }] }),
         opts,
       )
-      const roof = lines.find((l) => l.path.endsWith('XL3 Heavyweight Roof Cut.stl'))
+      const roof = lines.find((l) => l.path.endsWith('XL3 Heawyweight Roof (Cut to fit on a plate).stl'))
       expect(roof?.qty).toBe(1)
-      expect(roof?.flags.some((f) => f.kind === 'inferred')).toBe(true)
+      expect(roof?.source).toMatch(/p2/)
       expect(byFile(lines)['XL3 Heawyweight Roof.stl']).toBeUndefined()
     })
 
@@ -233,7 +233,7 @@ describe('partsForTower', () => {
       expect(() => parts({ roof: 'heavyweight' })).toThrow(/heavyweight/i)
     })
 
-    // Modifications pp2–6: rod through the base, a wheel at each end, one foot at the other end.
+    // Instructions Manual pp40–44: rod through the base, a wheel at each end, one foot at the other end.
     it('adds the base, two wheels and one foot for a wheeled tower', () => {
       const p = parts({ bottom: 'wheels' })
       expect(p['M3 Base.stl']).toBe(1)
@@ -279,7 +279,7 @@ describe('partsForTower', () => {
     for (const line of partsForTower(t, opts)) expect(line.source, line.path).toMatch(/\bpp?\d+|File tree/)
   })
 
-  // Instructions Manual p8: "L in width equals S+S".
+  // Instructions Manual p9: "L in width equals S+S".
   it('counts parts for two drawers side by side in one Row', () => {
     const t = tower({ width: 'L', depth: 4, rows: [{ height: '2F', units: [drawer('S'), drawer('S')] }] })
     const parts = byFile(partsForTower(t, opts))
@@ -304,7 +304,7 @@ describe('partsForTower', () => {
     expect(sustainers).toMatchObject({ 'LOCK OUTER PART 1F.stl': 'secondary', 'LOCK HOLDER.stl': 'body' })
   })
 
-  // Modifications pp12–15 and Mounting Instructions pp1–9: what attaches to the back of a tower.
+  // Instructions Manual pp50–53 and pp56–64: what attaches to the back of a tower.
   describe('back attachments', () => {
     const mRows: Tower['rows'] = [
       { height: '2F', units: [drawer('M')] }, { height: '1F', units: [drawer('M')] }, { height: '4F', units: [drawer('M')] },
@@ -317,8 +317,19 @@ describe('partsForTower', () => {
 
     it('adds the pull-out handle, its lock and two knobs', () => {
       expect(back({ backbone: 'matching', pullOutHandle: true })).toMatchObject({
-        'M Pull-out Handle.stl': 1, 'M Pull-out Handle Lock.stl': 1, 'Handle Lock Knob Part 1.stl': 2, 'Handle Lock Knob Part 2.stl': 2,
+        'M Pull-out Handle Part 1.stl': 1, 'M Pull-out Handle Part 2.stl': 1,
+        'M Pull-out Handle Lock.stl': 1, 'Handle Lock Knob Part 1.stl': 2, 'Handle Lock Knob Part 2.stl': 2,
       })
+    })
+
+    // Instructions Manual p52: the L and XL handle is one bar, with a front cover at each end and a top cover on
+    // each rod (one file holds both top covers).
+    it('adds the L and XL pull-out handle with heat inserts, and its covers', () => {
+      const lines = partsForTower(tower({ width: 'L', depth: 4, backbone: 'matching', pullOutHandle: true, rows: [{ height: '2F', units: [drawer('L')] }] }), opts)
+      expect(byFile(lines)).toMatchObject({
+        'L Pull-out Handle (With Heat Inserts).stl': 1, 'Pull-Out Handle Front Cover.stl': 2, 'Pull-Out Handle Top Covers.stl': 1,
+      })
+      expect(byFile(lines)['L Pull-out Handle (No Heat Inserts).stl']).toBeUndefined()
     })
 
     it('adds one pegboard board per backbone, matching its height', () => {

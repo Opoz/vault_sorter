@@ -239,7 +239,7 @@ ${p.key}`}
                 <strong>{failedNow === 1 ? '1 part is missing' : `${failedNow} parts are missing`} from {vault.folder.source.name}</strong>
                 <p>
                   Shown as red boxes. Saving the print project needs these files too, so it will stop at the first one.
-                  Your folder may be a different version of the Vault download.
+                  This planner needs the Vault Archive of 18.11.2026; your folder may be an older download.
                 </p>
                 <ul>
                   {[...failed].sort().slice(0, MISSING_LISTED).map((path) => <li key={path} title={path}>{partLabel(path)}</li>)}

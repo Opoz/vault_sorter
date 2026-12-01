@@ -100,7 +100,7 @@ export interface VaultSource {
 }
 
 const missing = (path: string) =>
-  new Error(`Your Vault folder has no file "${path}". It may be a different version of the download.`)
+  new Error(`Your Vault folder has no file "${path}". This planner needs the Vault Archive of 18.11.2026; your folder may be an older download.`)
 
 /** A folder chosen with the folder picker (Chromium). */
 export function folderSource(root: VaultFolder): VaultSource {

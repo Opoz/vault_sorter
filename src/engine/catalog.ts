@@ -18,7 +18,7 @@ export interface PartMeasure {
 }
 
 export interface Catalog {
-  /** Vault release the measurements came from, e.g. "261021_VAULT_USSA_S". */
+  /** Vault release the measurements came from, e.g. "Vault Archive_18.11.2026". */
   readonly source: string
   has(path: string): boolean
   /** The part at this path. Throws if the Vault download has no such file. */

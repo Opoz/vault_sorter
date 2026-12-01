@@ -140,7 +140,7 @@ describe('checked placements', () => {
   it('marks the drawer Module as checked against the manual, and leaves guesses unmarked', () => {
     const t = tower('S', [[[drawer('S', '1F')]]])
     const scene = assembleTower(t, 3, opts)
-    expect(scene.find((p) => /module/i.test(file(p)))!.checked).toMatch(/Drawer Assembly p8/)
+    expect(scene.find((p) => /module/i.test(file(p)))!.checked).toMatch(/Instructions Manual p31/)
     expect(scene.find((p) => /grid roof/i.test(file(p)))!.checked).toBeUndefined()
   })
 })
@@ -196,7 +196,7 @@ describe('a drawer Module holding several Boxes', () => {
     const keys = scene.filter((p) => /^key \(/i.test(file(p))).map(floorOf).sort()
     expect(keys).toEqual([0, 2, 3])
     const boxes = scene.filter((p) => /box/i.test(file(p))).map((p) => [file(p), floorOf(p)]).sort()
-    expect(boxes).toEqual([['L4 Box 1F.stl', 2], ['L4 Box 1F.stl', 3], ['L4 Box 2F.stl', 0]])
+    expect(boxes).toEqual([['L4 Box 1F Upd.stl', 2], ['L4 Box 1F Upd.stl', 3], ['L4 Box 2F Upd.stl', 0]])
     expect(scene.filter((p) => /latch/i.test(file(p)))).toHaveLength(2)
   })
 })
@@ -227,9 +227,16 @@ describe('planTurn', () => {
     expect(Math.abs(across) % 180).toBeCloseTo(45)
     expect(Math.abs(along - across) % 180).toBeCloseTo(90)
   })
-  it('turns the real L4 1F module, stored diagonally, so its width lies along x', () => {
+  it('turns the real L6 roof, stored diagonally, so its width lies along x', () => {
+    const scene = assembleTower({ ...tower('L', [[[drawer('L', '1F')]]]), roof: 'grid' }, 6, opts)
+    const roof = scene.find((p) => /grid roof/i.test(file(p)))!
+    expect(Math.abs(roof.planDeg ?? 0)).toBeGreaterThan(10)
+  })
+
+  // v3 stores the L4 and L5 Modules square, like the others.
+  it('leaves the real L4 1F module, stored square, unturned', () => {
     const scene = assembleTower(tower('L', [[[drawer('L', '1F')]]]), 4, opts)
     const module = scene.find((p) => /module/i.test(file(p)))!
-    expect(Math.abs(module.planDeg ?? 0)).toBeGreaterThan(10)
+    expect(module.planDeg).toBeUndefined()
   })
 })

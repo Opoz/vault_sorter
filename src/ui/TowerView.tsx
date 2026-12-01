@@ -8,7 +8,7 @@ import {
 import type { Width } from '../engine/model'
 import { columnMismatchMm } from '../engine/dimensions'
 import { topHandleCount } from '../engine/parts'
-import { BASE_MM, belowBaseMm, CASTER, FEET_INSET_MM, FOOT_MM, HANDLE_MM, HEAVYWEIGHT_HANDLE_MM, PULL_OUT, LIP_MM, ROOF_MM, towerHeightMm, TYRE_WIDTH_MM, WHEEL_MM, WIDTH_MM, floorsHeightMm, FLOOR_MM } from './dims'
+import { BASE_MM, belowBaseMm, CASTER, FEET_INSET_MM, FOOT_MM, HANDLE_MM, HEAVYWEIGHT_HANDLE_MM, TALL_HANDLE_MM, PULL_OUT, LIP_MM, ROOF_MM, towerHeightMm, TYRE_WIDTH_MM, WHEEL_MM, WIDTH_MM, floorsHeightMm, FLOOR_MM } from './dims'
 import { describe } from './text'
 import { UnitBlock } from './UnitBlock'
 import { usePaint } from './paintContext'
@@ -80,7 +80,7 @@ export function TowerView(props: Props) {
             className="tower-stack"
             style={{
               // Room above the roof for its handle, unless the pull-out handle (taller) already makes room.
-              paddingTop: handles > 0 && !tower.pullOutHandle ? HANDLE_MM.height * scale : undefined,
+              paddingTop: handles > 0 && !tower.pullOutHandle ? (tower.tallTopHandle ? TALL_HANDLE_MM : HANDLE_MM).height * scale : undefined,
               paddingBottom: belowBaseMm(tower.bottom) * scale || undefined,
               // Wheels stand outside the base: keep their width free on both sides.
               marginInline: tower.bottom === 'wheels' ? (TYRE_WIDTH_MM + 4) * scale : undefined,
@@ -103,7 +103,7 @@ export function TowerView(props: Props) {
                     style={{
                       left: `${((i + 0.5) / handles) * 100}%`,
                       width: HANDLE_MM.length * scale,
-                      height: HANDLE_MM.height * scale,
+                      height: (tower.tallTopHandle ? TALL_HANDLE_MM : HANDLE_MM).height * scale,
                       borderRadius: HANDLE_MM.corner * scale,
                       borderWidth: `${HANDLE_MM.top * scale}px ${HANDLE_MM.side * scale}px ${HANDLE_MM.bottom * scale}px`,
                     }}
@@ -153,7 +153,7 @@ export function TowerView(props: Props) {
 }
 
 /**
- * The pull-out handle, pulled out, seen from the front (Instructions Manual p13): it stands behind the tower on two
+ * The pull-out handle, pulled out, seen from the front (Instructions Manual p52): it stands behind the tower on two
  * rods that run down the backbone, so the rods carry on behind the roof and modules.
  */
 function PullOutHandle({ width, scale }: { width: keyof typeof PULL_OUT.gripMm; scale: number }) {
@@ -161,12 +161,12 @@ function PullOutHandle({ width, scale }: { width: keyof typeof PULL_OUT.gripMm; 
   const grip = PULL_OUT.gripMm[width]
   return (
     <div className="pullout" style={{ height: px(PULL_OUT.extendedMm) }} title="Pull-out handle">
-      <span className="pullout-grip" style={{ width: px(grip), height: px(PULL_OUT.gripHeightMm), borderRadius: px(8) }} />
+      <span className="pullout-grip" style={{ width: px(grip), height: px(PULL_OUT.gripHeightMm[width]), borderRadius: px(8) }} />
       {(['left', 'right'] as const).map((side) => (
         <span
           key={side}
           className="pullout-rod"
-          style={{ width: Math.max(px(PULL_OUT.rodMm), 2), [side]: `calc(50% - ${px(grip / 2 - PULL_OUT.rodMm)}px)`, top: px(PULL_OUT.gripHeightMm) }}
+          style={{ width: Math.max(px(PULL_OUT.rodMm), 2), [side]: `calc(50% - ${px(grip / 2 - PULL_OUT.rodMm)}px)`, top: px(PULL_OUT.gripHeightMm[width]) }}
         />
       ))}
     </div>
@@ -174,7 +174,7 @@ function PullOutHandle({ width, scale }: { width: keyof typeof PULL_OUT.gripMm; 
 }
 
 /**
- * The heavyweight roof from the front (Instructions Manual p10): a tall bin at each end with the bar handle across
+ * The heavyweight roof from the front (Instructions Manual p11): a tall bin at each end with the bar handle across
  * the gap between them, over a low floor. Bin height is the roof's measured 88.3 mm and the handle its measured
  * 156.5 × 29.5 mm; the floor thickness and the handle's height are drawn from the picture, not measured.
  */

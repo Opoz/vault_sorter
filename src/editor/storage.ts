@@ -5,6 +5,7 @@
  */
 import { DEFAULT_EDGE_MARGIN_MM } from '../engine/plates'
 import { DEFAULT_COLOURS, type Colours, type EditorLayout } from './layoutOps'
+import { toV3Path } from './vaultV3'
 
 export type KeyValueStorage = Pick<Storage, 'getItem' | 'setItem' | 'removeItem' | 'key' | 'length'>
 
@@ -34,8 +35,11 @@ export function upgradeLayout(raw: unknown): EditorLayout | undefined {
     ? { ...DEFAULT_COLOURS, body: colours.body ?? DEFAULT_COLOURS.body, secondary: colours.accent ?? DEFAULT_COLOURS.secondary }
     : colours ?? DEFAULT_COLOURS
   // Before Columns, a Row was its Units side by side sharing one Height: each Unit becomes a Column of its own.
-  const towers = (data.towers as { rows?: unknown[] }[]).map((tower) => ({
+  const towers = (data.towers as { rows?: unknown[]; printed?: Record<string, number>; paint?: Record<string, string> }[]).map((tower) => ({
     ...tower,
+    // Print progress and paint saved against the v2 Vault files follow them to their v3 names.
+    ...(tower.printed ? { printed: rekeyed(tower.printed, toV3Path) } : {}),
+    ...(tower.paint ? { paint: rekeyed(tower.paint, (key) => key.split('|').map((part, i) => (i === 1 ? toV3Path(part) : part)).join('|')) } : {}),
     rows: (tower.rows ?? []).map((row) => {
       const r = row as { id: string; height?: string; units?: { width: string }[]; columns?: unknown }
       if (r.columns || !r.units) return row
@@ -58,6 +62,16 @@ export function upgradeLayout(raw: unknown): EditorLayout | undefined {
     towers,
     colours: upgradedColours,
   } as unknown as EditorLayout
+}
+
+/** An object with its keys renamed; values for keys that end up the same add up. */
+function rekeyed<T extends number | string>(record: Record<string, T>, rename: (key: string) => string): Record<string, T> {
+  const out: Record<string, T> = {}
+  for (const [key, value] of Object.entries(record)) {
+    const k = rename(key)
+    out[k] = (typeof value === 'number' && typeof out[k] === 'number' ? out[k] + value : value) as T
+  }
+  return out
 }
 
 export function createLayoutStore(storage: KeyValueStorage): LayoutStore {

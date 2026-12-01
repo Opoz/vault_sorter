@@ -3,8 +3,8 @@ import type { Catalog } from './catalog'
 /**
  * Finds a Vault file from a tidy, predictable name, so the part rules don't have to repeat every quirk
  * of the download's naming: folder number prefixes ("01. "), print notes in names ("(Turn On Supports)"),
- * stray spaces and apostrophes, inconsistent capitals ("4f"), the "Heawyweight" typo and "Roof"/"Roofs"
- * folders.
+ * stray spaces and apostrophes, inconsistent capitals ("4f"), the "Heawyweight" and "Coverfor" typos, the
+ * "_Sustainer" suffix on some M sustainer files and "Roof"/"Roofs" folders.
  *
  * Rules ask for e.g. "drawers/s families/s3/modules/s3 module 4f.stl" and get the real path back.
  */
@@ -24,6 +24,8 @@ export function tidy(path: string): string {
         .replace(/^\d+\.\s+/, '')
         .replace(/\(turn on supports\)/g, '')
         .replace(/heawyweight/g, 'heavyweight')
+        .replace(/coverfor/g, 'cover for')
+        .replace(/_sustainer(?=\.stl$)/, '')
         .replace(/'/g, '')
         .replace(/\s+/g, ' ')
         .replace(/\s+\.stl$/, '.stl')
