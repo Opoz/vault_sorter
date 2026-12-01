@@ -120,8 +120,8 @@ export default function TowerScene({ towers, colours, printer, splitParts, focus
   const vault = useVaultFolder()
   // `done` counts the files loaded at the current quality; byPath keeps the last quality's meshes on show until
   // their replacements arrive.
-  const [meshes, setMeshes] = useState<{ source?: string; quality?: Quality; byPath: ReadonlyMap<string, THREE.BufferGeometry>; done: number; failed: number }>(
-    { byPath: new Map(), done: 0, failed: 0 })
+  const [meshes, setMeshes] = useState<{ source?: string; quality?: Quality; byPath: ReadonlyMap<string, THREE.BufferGeometry>; done: number; failed: ReadonlySet<string> }>(
+    { byPath: new Map(), done: 0, failed: new Set() })
   const paths = useMemo(() => [...new Set(placed.parts.map((p) => p.path))].sort().join('\n'), [placed])
   useEffect(() => {
     if (vault.folder.kind !== 'ready') return
@@ -134,7 +134,7 @@ export default function TowerScene({ towers, colours, printer, splitParts, focus
           const fresh = !sameSource || m.quality !== quality
           const byPath = new Map(sameSource ? m.byPath : [])
           byPath.set(path, g)
-          return { source: source.name, quality, byPath, done: (fresh ? 0 : m.done) + 1, failed: fresh ? 0 : m.failed }
+          return { source: source.name, quality, byPath, done: (fresh ? 0 : m.done) + 1, failed: fresh ? new Set() : m.failed }
         }),
         (err: unknown) => {
           if (!live) return
@@ -142,7 +142,7 @@ export default function TowerScene({ towers, colours, printer, splitParts, focus
           setMeshes((m) => {
             const sameSource = m.source === source.name
             const fresh = !sameSource || m.quality !== quality
-            return { source: source.name, quality, byPath: sameSource ? m.byPath : new Map(), done: fresh ? 0 : m.done, failed: (fresh ? 0 : m.failed) + 1 }
+            return { source: source.name, quality, byPath: sameSource ? m.byPath : new Map(), done: fresh ? 0 : m.done, failed: new Set(fresh ? [] : m.failed).add(path) }
           })
         },
       )
@@ -151,7 +151,8 @@ export default function TowerScene({ towers, colours, printer, splitParts, focus
   }, [vault.folder, paths, quality])
   const ready = vault.folder.kind === 'ready' && meshes.source === vault.folder.source.name ? meshes : undefined
   const loadedNow = ready && ready.quality === quality ? ready.done : 0
-  const failedNow = ready && ready.quality === quality ? ready.failed : 0
+  const failed = ready && ready.quality === quality ? ready.failed : new Set<string>()
+  const failedNow = failed.size
   const total = paths ? paths.split('\n').length : 0
 
   const floorY = placed.bounds.isEmpty() ? 0 : placed.bounds.min.y
@@ -188,7 +189,8 @@ ${p.key}`}
                 const piece = whole && p.piece !== undefined ? pieceGeometry(whole, p.piece) : whole
                 return piece && squaredGeometry(piece, p.planDeg ?? 0)
               })()}
-              colour={paintedColour(towerById.get(p.towerId) ?? {}, p) ?? colours[p.role]}
+              // A part whose file couldn't be read shows red, so the gap is plain to see.
+              colour={failed.has(p.path) ? MISSING_COLOUR : paintedColour(towerById.get(p.towerId) ?? {}, p) ?? colours[p.role]}
               faded={focus !== undefined && p.unitId !== focus}
               picked={isPicked(p)}
               onHover={setHovering}
@@ -232,7 +234,19 @@ ${p.key}`}
         {vault.folder.kind === 'ready' ? (
           <>
             {loadedNow + failedNow < total && <p>Loading the real parts: {loadedNow} of {total}…</p>}
-            {failedNow > 0 && <p>{failedNow} part file(s) couldn't be read from {vault.folder.source.name}, so they stay as boxes.</p>}
+            {failedNow > 0 && (
+              <div className="scene3d-missing" role="alert">
+                <strong>{failedNow === 1 ? '1 part is missing' : `${failedNow} parts are missing`} from {vault.folder.source.name}</strong>
+                <p>
+                  Shown as red boxes. Saving the print project needs these files too, so it will stop at the first one.
+                  Your folder may be a different version of the Vault download.
+                </p>
+                <ul>
+                  {[...failed].sort().slice(0, MISSING_LISTED).map((path) => <li key={path} title={path}>{partLabel(path)}</li>)}
+                  {failedNow > MISSING_LISTED && <li>and {failedNow - MISSING_LISTED} more</li>}
+                </ul>
+              </div>
+            )}
             <p className="small">Real parts are placed by best guess for now; they're being checked against the manual.</p>
           </>
         ) : vault.folder.kind === 'needs-permission' ? (
@@ -276,6 +290,10 @@ const CUBE = new THREE.BoxGeometry(1, 1, 1)
 const CUBE_EDGES = new THREE.EdgesGeometry(CUBE)
 
 /** A part's file name without folder or extension, as the parts list shows it. */
+/** Parts whose files couldn't be read: shown in red, and up to this many named in the warning. */
+const MISSING_COLOUR = '#b23a2a'
+const MISSING_LISTED = 6
+
 const partLabel = (path: string) => path.split('/').pop()!.replace(/\.stl$/i, '')
 
 const PICKED_COLOUR = '#2f6feb'

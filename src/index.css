@@ -450,6 +450,10 @@ button:disabled { opacity: 0.45; cursor: not-allowed; }
 .scene3d-quality button[aria-pressed='true'] { background: var(--select); border-color: var(--select); color: #fff; }
 .scene3d-note { position: absolute; left: 0.75rem; top: 0.75rem; max-width: 18rem; font-size: 0.8rem; color: var(--ink-soft); }
 .scene3d-note p { margin: 0 0 0.3rem; }
+.scene3d-missing { margin: 0 0 0.4rem; padding: 0.5rem 0.65rem; border-left: 4px solid var(--bad); border-radius: 0.3rem; background: var(--panel); box-shadow: 0 1px 4px rgb(36 39 42 / 0.2); color: var(--ink); font-size: 0.85rem; }
+.scene3d-missing strong { color: var(--bad); }
+.scene3d-missing p { margin: 0.25rem 0; }
+.scene3d-missing ul { margin: 0; padding-left: 1.1rem; }
 .scene3d-loading { margin: auto; color: var(--ink-soft); }
 
 /* The part picked in the 3D view: its name over the view, and its line in the parts list. */
